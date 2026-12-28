@@ -1,0 +1,76 @@
+name: Сборка установщика
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Библиотеки
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Быстрая проверка инструментов
+        run: python tests/smoke_test.py "$env:RUNNER_TEMP\smoke"
+
+      - name: Версия
+        id: ver
+        shell: python
+        run: |
+          import os, re
+          v = re.search(r'APP_VERSION = "([^"]+)"', open("officestudio/core.py", encoding="utf-8").read()).group(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"version={v}\n")
+
+      - name: Сборка программы (PyInstaller)
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name OfficeStudio
+          --icon assets/icon.ico --add-data "assets;assets"
+          --collect-submodules officestudio
+          --collect-data docx --collect-data pptx --collect-data pdfminer
+          --collect-all pymupdf --collect-all pdf2docx
+          --exclude-module tkinter
+          main.py
+
+      - name: Проверка собранной программы
+        run: |
+          $p = Start-Process -FilePath "dist\OfficeStudio\OfficeStudio.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            Get-Content "$env:USERPROFILE\officestudio_selftest_error.txt" -ErrorAction SilentlyContinue
+            throw "selftest exit $($p.ExitCode)"
+          }
+
+      - name: Установщик (Inno Setup)
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.version }} installer\OfficeStudio.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfficeStudio-Setup-${{ steps.ver.outputs.version }}
+          path: dist/OfficeStudio-Setup.exe
+
+      - name: Выпуск на странице Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Office Studio ${{ steps.ver.outputs.version }}
+          files: dist/OfficeStudio-Setup.exe
+          make_latest: true
+          body: |
+            Скачай OfficeStudio-Setup.exe ниже и запусти. Если Windows покажет синее окно, нажми «Подробнее», потом «Выполнить в любом случае».
