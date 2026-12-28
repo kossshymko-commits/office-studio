@@ -15,7 +15,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -163,6 +163,31 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.version }} installer\OfficeStudio.iss
+
+      - name: Проверка установки поверх старой версии 2.1
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.1.0 -p OfficeStudio-Setup.exe -D old --repo ${{ github.repository }}
+          $old = Start-Process old\OfficeStudio-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          $app = "$env:LOCALAPPDATA\Programs\Office Studio"
+          if (-not (Test-Path "$app\OfficeStudio.exe")) { throw "старая версия не установилась" }
+          $new = Start-Process dist\OfficeStudio-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$env:RUNNER_TEMP\install.log" -Wait -PassThru
+          if ($new.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 40; throw "установка 3.0 поверх 2.1: код $($new.ExitCode)" }
+          foreach ($f in "OfficeStudio.exe","ai\ollama.exe","ai\model.txt","_internal\assets\tessdata\rus.traineddata") {
+            if (-not (Test-Path "$app\$f")) { throw "после установки нет $f" }
+          }
+          $src = (Get-ChildItem dist\OfficeStudio\ai\models -Recurse -File | Measure-Object Length -Sum).Sum
+          $dst = (Get-ChildItem "$app\ai\models" -Recurse -File | Measure-Object Length -Sum).Sum
+          "модель: в сборке {0:N0} МБ, установлено {1:N0} МБ" -f ($src/1MB), ($dst/1MB)
+          if ($src -ne $dst) { throw "модель установилась не целиком" }
+          $t = Start-Process "$app\OfficeStudio.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($t.ExitCode -ne 0) { Get-Content "$env:USERPROFILE\officestudio_selftest_error.txt" -ErrorAction SilentlyContinue; throw "установленная программа не прошла проверку" }
+          $q = Start-Process "$app\OfficeStudio.exe" -ArgumentList "--aitest" -Wait -PassThru
+          Get-Content "$env:USERPROFILE\officestudio_aitest.txt" -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($q.ExitCode -ne 0) { throw "встроенный ИИ в установленной программе не прошёл проверку" }
+          "установка поверх 2.1 — ок"
 
       - name: Части установщика
         shell: pwsh
