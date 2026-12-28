@@ -41,6 +41,15 @@ jobs:
           }
           Get-ChildItem assets/tessdata | Format-Table Name, Length
 
+      - name: Голосовой ввод — русская модель (без интернета)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" -OutFile "$env:RUNNER_TEMP\vosk.zip"
+          Expand-Archive "$env:RUNNER_TEMP\vosk.zip" -DestinationPath "$env:RUNNER_TEMP\vosk" -Force
+          $src = Get-ChildItem "$env:RUNNER_TEMP\vosk" -Directory | Select-Object -First 1
+          Move-Item $src.FullName assets\vosk-ru
+          Get-ChildItem assets\vosk-ru | Format-Table Name
+
       - name: Встроенный ИИ — движок Ollama
         shell: pwsh
         run: |
@@ -98,7 +107,8 @@ jobs:
           --icon assets/icon.ico --add-data "assets;assets"
           --collect-submodules officestudio
           --collect-data docx --collect-data pptx --collect-data pdfminer --collect-data barcode
-          --collect-binaries zxingcpp
+          --collect-binaries zxingcpp --collect-binaries vosk --collect-data _sounddevice_data
+          --hidden-import _cffi_backend
           --exclude-module tkinter --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick
           --exclude-module PySide6.QtNetwork --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtSql
           --exclude-module PySide6.QtTest --exclude-module PySide6.QtDBus --exclude-module PySide6.QtConcurrent

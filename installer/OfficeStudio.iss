@@ -35,6 +35,8 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Значок на рабочем столе"; GroupDescription: "Дополнительно:"
 Name: "sendto"; Description: "Пункт «Отправить → Office Studio» в меню файлов"; GroupDescription: "Дополнительно:"
+Name: "contextmenu"; Description: "Меню «Office Studio» по правому клику на файле (В PDF, Сжать, Распознать…)"; GroupDescription: "Дополнительно:"
+Name: "autostart"; Description: "Запускать вместе с Windows в трее (для папок-наблюдателей и Win+Shift+O)"; GroupDescription: "Дополнительно:"; Flags: unchecked
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
@@ -46,6 +48,26 @@ Source: "..\dist\OfficeStudio\*"; DestDir: "{app}"; Excludes: "\ai\*"; Flags: ig
 Source: "..\dist\OfficeStudio\ai\*"; DestDir: "{app}\ai"; Excludes: "\models\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; модель: уже сжата; при обновлении программы те же файлы заново не копируются
 Source: "..\dist\OfficeStudio\ai\models\*"; DestDir: "{app}\ai\models"; Flags: nocompression onlyifdoesntexist recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Office Studio"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\OfficeStudio.exe"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio"; ValueType: string; ValueName: "SubCommands"; ValueData: ""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\01open"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Открыть в Office Studio"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\01open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\02topdf"; ValueType: string; ValueName: "MUIVerb"; ValueData: "В PDF"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\02topdf\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run topdf ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\03compress"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Сжать"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\03compress\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run compress ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\04ocr"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Распознать текст"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\04ocr\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run ocr ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\05toword"; ValueType: string; ValueName: "MUIVerb"; ValueData: "PDF → Word"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\05toword\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run toword ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\06bg"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Убрать фон с фото"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\06bg\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run bgremove ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\07ask"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Спросить ИИ…"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\07ask\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run ask ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "OfficeStudio"; ValueData: """{app}\OfficeStudio.exe"" --tray"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Icons]
 Name: "{group}\Office Studio"; Filename: "{app}\OfficeStudio.exe"

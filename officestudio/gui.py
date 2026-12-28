@@ -158,10 +158,12 @@ QMenu { background: white; border: 1px solid #c7d2fe; } QMenu::item:selected { b
 
 def apply_theme(app: QApplication) -> None:
     from PySide6.QtGui import QColor, QPalette
-    dark = get_setting("theme", "dark") == "dark"
-    app.setStyleSheet(DARK if dark else LIGHT)
+    from . import theme
+    dark = theme.is_dark()
+    set_setting("theme", "dark" if dark else "light")
+    app.setStyleSheet(theme.restyle(DARK if dark else LIGHT))
     pal = app.palette()
-    pal.setColor(QPalette.Link, QColor("#8fb0ff" if dark else "#2450d8"))
+    pal.setColor(QPalette.Link, theme.tint(theme.accent(), 0.35) if dark else theme.accent().darker(130))
     app.setPalette(pal)
 
 
@@ -171,6 +173,9 @@ def open_path(path: str) -> None:
 
 def info(parent, text: str, title: str = APP_NAME) -> None:
     QMessageBox.information(parent, title, text)
+
+
+IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif"}
 
 
 # ============================================================== фоновая работа
@@ -269,6 +274,24 @@ class FileList(QListWidget):
     def paths(self) -> list[str]:
         return [self.item(i).data(Qt.UserRole) for i in range(self.count())]
 
+    def paste(self) -> int:
+        """Ctrl+V: файлы из проводника, путь текстом или картинка из буфера (скриншот)."""
+        from .plus import clipboard_paths
+        ps = clipboard_paths()
+        if ps:
+            self.add_paths(ps)
+        return len(ps)
+
+    def keyPressEvent(self, e):
+        from PySide6.QtGui import QKeySequence
+        if e.matches(QKeySequence.Paste):
+            self.paste()
+            return
+        if e.key() == Qt.Key_Delete:
+            self.remove_selected()
+            return
+        super().keyPressEvent(e)
+
     def set_order(self, order: list[int]) -> None:
         ps = self.paths()
         new = [ps[i - 1] for i in order if 1 <= i <= len(ps)]
@@ -362,6 +385,47 @@ class ParamForm(QWidget):
 
 # ============================================================== строка ИИ
 
+class MicButton(QPushButton):
+    """Кнопка микрофона: пульсирует, пока идёт запись, и показывает громкость."""
+
+    def __init__(self):
+        super().__init__("🎤")
+        self.setToolTip("Сказать голосом (работает без интернета)")
+        self.setFixedWidth(46)
+        self.on = False
+        self.lvl = 0.0
+        self.t = 0.0
+        from .fx import ticker
+        ticker().tick.connect(self._tick)
+
+    def set_on(self, on: bool):
+        self.on = on
+        self.update()
+
+    def set_level(self, v: float):
+        self.lvl = max(v, self.lvl * 0.7)
+
+    def _tick(self, t):
+        if self.on and self.isVisible():
+            self.t = t
+            self.lvl *= 0.92
+            self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if not self.on:
+            return
+        from PySide6.QtGui import QPainter, QColor, QPen
+        import math as _m
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect().adjusted(2, 2, -2, -2)
+        a = int(120 + 120 * (0.5 + 0.5 * _m.sin(self.t * 6)))
+        p.setPen(QPen(QColor(239, 68, 68, a), 2 + 4 * self.lvl))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(r, 12, 12)
+
+
 class AIBar(QFrame):
     submitted = Signal(str)
 
@@ -378,11 +442,15 @@ class AIBar(QFrame):
         self.edit.setPlaceholderText(placeholder)
         self.edit.returnPressed.connect(self._go)
         top.addWidget(self.edit, 1)
+        self.mic = MicButton()
+        self.mic.clicked.connect(self.toggle_voice)
+        top.addWidget(self.mic)
         self.btn = QPushButton("Сделать")
         self.btn.setObjectName("primary")
         self.btn.clicked.connect(self._go)
         top.addWidget(self.btn)
         lay.addLayout(top)
+        self.listener = None
         self.status = QLabel("")
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
@@ -393,7 +461,36 @@ class AIBar(QFrame):
     def _go(self):
         t = self.edit.text().strip()
         if t:
+            from . import plus
+            plus.play("click")
             self.submitted.emit(t)
+
+    def toggle_voice(self):
+        """Голосовой ввод: нажал — говоришь — программа сама вписывает и выполняет просьбу."""
+        from .voice import Listener
+        if self.listener is not None and self.listener.running:
+            self.listener.stop()
+            return
+        if self.listener is None:
+            self.listener = Listener(self)
+            self.listener.partial.connect(self.edit.setText)
+            self.listener.level.connect(self.mic.set_level)
+            self.listener.state.connect(self._voice_state)
+            self.listener.failed.connect(lambda m: self.say("🎤 " + m))
+            self.listener.final.connect(self._voice_final)
+        self.say("🎤 Говори… (остановится само после паузы)")
+        self.listener.start()
+
+    def _voice_state(self, on: bool):
+        self.mic.set_on(on)
+
+    def _voice_final(self, text: str):
+        if text:
+            self.edit.setText(text)
+            self.say("🎤 Понял: «" + text + "»")
+            self._go()
+        else:
+            self.say("🎤 Ничего не расслышал. Попробуй ещё раз, ближе к микрофону.")
 
     def busy(self, on: bool, text: str = ""):
         self.btn.setEnabled(not on)
@@ -403,6 +500,99 @@ class AIBar(QFrame):
     def say(self, text: str):
         self.status.setText(text)
         self.status.setVisible(bool(text))
+
+
+def install_paste(win, filelist: "FileList", after=None):
+    """Ctrl+V в окне (когда курсор не в поле ввода) добавляет файлы или скриншот из буфера обмена."""
+    from PySide6.QtGui import QKeySequence, QShortcut
+    sc = QShortcut(QKeySequence.Paste, win)
+    sc.setContext(Qt.WindowShortcut)
+
+    def go():
+        n = filelist.paste()
+        if after:
+            after(n)
+    sc.activated.connect(go)
+    win._paste_shortcut = sc
+
+
+class PreviewDialog(QDialog):
+    """Как получится: «было» и «стало» рядом, размеры файлов, затем — сделать для всех."""
+
+    def __init__(self, parent, src: str, outs: list[str]):
+        super().__init__(parent)
+        from .core import human_size
+        self.setWindowTitle("👁 Предпросмотр")
+        self.resize(1000, 720)
+        lay = QVBoxLayout(self)
+        h = QLabel("👁 Так получится")
+        h.setObjectName("h1")
+        lay.addWidget(h)
+        a = Path(src).stat().st_size if Path(src).exists() else 0
+        b = sum(Path(o).stat().st_size for o in outs if Path(o).is_file())
+        info_l = QLabel(f"Было: {Path(src).name}, {human_size(a)}   →   стало: {len(outs)} файл(ов), {human_size(b)}"
+                        + (f"  ({(b - a) * 100 // max(a, 1):+d}%)" if a > 20000 and len(outs) == 1 else ""))
+        info_l.setObjectName("muted")
+        lay.addWidget(info_l)
+        row = QHBoxLayout()
+        row.addWidget(self._view(src, "Было"), 1)
+        row.addWidget(self._view(outs[0], "Стало"), 1)
+        lay.addLayout(row, 1)
+        bb = QHBoxLayout()
+        bb.addStretch(1)
+        back = QPushButton("Изменить настройки")
+        back.clicked.connect(self.reject)
+        ok = QPushButton("✔ Сделать для всех файлов")
+        ok.setObjectName("primary")
+        ok.clicked.connect(self.accept)
+        bb.addWidget(back)
+        bb.addWidget(ok)
+        lay.addLayout(bb)
+
+    def _view(self, path: str, title: str) -> QWidget:
+        from PySide6.QtGui import QPixmap, QImage
+        box = QWidget()
+        v = QVBoxLayout(box)
+        t = QLabel(f"{title}: {Path(path).name}")
+        t.setObjectName("h2")
+        v.addWidget(t)
+        ext = Path(path).suffix.lower()
+        try:
+            if ext == ".pdf":
+                import pymupdf
+                with pymupdf.open(path) as d:
+                    if d.needs_pass:
+                        raise ValueError("файл под паролем — так и задумано")
+                    pix = d[0].get_pixmap(dpi=80)
+                    img = QImage.fromData(pix.tobytes("png"))
+                    pages = d.page_count
+                lab = QLabel()
+                lab.setPixmap(QPixmap.fromImage(img).scaled(440, 560, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                lab.setAlignment(Qt.AlignCenter)
+                v.addWidget(lab, 1)
+                v.addWidget(QLabel(f"Страниц: {pages}"))
+            elif ext in IMG_EXT:
+                from .tools_scan import open_image
+                import io
+                im = open_image(path)
+                im.thumbnail((900, 900))
+                buf = io.BytesIO()
+                im.save(buf, "PNG")
+                lab = QLabel()
+                lab.setPixmap(QPixmap.fromImage(QImage.fromData(buf.getvalue())).scaled(
+                    440, 560, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                lab.setAlignment(Qt.AlignCenter)
+                v.addWidget(lab, 1)
+            else:
+                from .textio import extract_text
+                tb = QPlainTextEdit(extract_text(path, limit=6000))
+                tb.setReadOnly(True)
+                v.addWidget(tb, 1)
+        except Exception as e:
+            note = QLabel(f"Показать нельзя: {e}")
+            note.setWordWrap(True)
+            v.addWidget(note, 1)
+        return box
 
 
 # ============================================================== окно инструмента
@@ -446,7 +636,8 @@ class ToolWindow(QMainWindow):
         t.setObjectName("h2")
         fl_head.addWidget(t)
         fl_head.addStretch(1)
-        for text, fn in (("➕ Добавить", self.add_files), ("📁 Папку", self.add_folder),
+        for text, fn in (("📂 Выбрать файлы", self.add_files), ("📋 Вставить", self.files.paste) if False else
+                         ("📋 Вставить", lambda: self._paste()), ("📁 Папку", self.add_folder),
                          ("▲", lambda: self.move(-1)), ("▼", lambda: self.move(1)),
                          ("✕ Убрать", lambda: self.files.remove_selected()), ("Очистить", lambda: self.files.clear())):
             b = QPushButton(text)
@@ -485,6 +676,12 @@ class ToolWindow(QMainWindow):
         self.run_btn.setMinimumHeight(38)
         self.run_btn.clicked.connect(self.run_tool)
         run_row.addWidget(self.run_btn, 2)
+        self.prev_btn = QPushButton("👁 Предпросмотр")
+        self.prev_btn.setToolTip("Сделать на первом файле во временную папку и показать, как получится")
+        self.prev_btn.clicked.connect(self.preview)
+        if tool.tid in ("qr_read", "pdf_info", "ai_text") or not tool.needs_files:
+            self.prev_btn.hide()
+        run_row.addWidget(self.prev_btn)
         self.stop_btn = QPushButton("■ Стоп")
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(self.stop)
@@ -511,6 +708,51 @@ class ToolWindow(QMainWindow):
             skipped = self.files.add_paths(files)
             if skipped:
                 self.log("Пропустил (не подходят этому инструменту): " + ", ".join(skipped))
+        install_paste(self, self.files)
+        self._t_run = 0.0
+        self._closing = False
+
+    def _paste(self):
+        if not self.files.paste():
+            self.log("В буфере обмена нет файлов или картинки. Скопируй файл в проводнике или сделай скриншот.")
+
+    def closeEvent(self, e):
+        if self._closing:
+            e.accept()
+            return
+        e.ignore()
+        self._closing = True
+        from . import plus
+        plus.fade_close(self, self.close)
+
+    # ----- предпросмотр
+    def preview(self):
+        import tempfile
+        files = self.files.paths()[:1]
+        if not files:
+            info(self, "Сначала добавь файл: кнопка «Выбрать файлы», перетаскивание или Ctrl+V.")
+            return
+        tmp = tempfile.mkdtemp(prefix="officestudio_preview_")
+        params = self.form.values()
+        self.prev_btn.setEnabled(False)
+        self.log("👁 Предпросмотр на файле " + Path(files[0]).name + "…")
+        w = Worker(lambda: None)
+        ctx = make_ctx(w, files, params, tmp)
+        w.fn = lambda: self.tool.run(ctx)
+        w.log.connect(self.log)
+        w.done.connect(lambda outs: self._preview_done(files, outs or []))
+        w.failed.connect(lambda m: (self.prev_btn.setEnabled(True), self.log("✖ " + m.split("\n\n")[0])))
+        self._pw = w
+        w.start()
+
+    def _preview_done(self, files, outs):
+        self.prev_btn.setEnabled(True)
+        if not outs:
+            self.log("Предпросмотр: результата нет.")
+            return
+        dlg = PreviewDialog(self, files[0], outs)
+        if dlg.exec() == QDialog.Accepted:
+            self.run_tool()
 
     # ----- перетаскивание на всё окно
     def dragEnterEvent(self, e):
@@ -558,6 +800,8 @@ class ToolWindow(QMainWindow):
         params = self.form.values()
         outdir = self.out_edit.text().strip() or None
         self.bar.setValue(0)
+        import time as _time
+        self._t_run = _time.time()
         self.log(f"▶ {self.tool.title}: {len(files)} файл(ов)")
         self.run_btn.setEnabled(False)
         self.stop_btn.setEnabled(True)
@@ -591,12 +835,19 @@ class ToolWindow(QMainWindow):
                 self.log("   " + o)
         else:
             self.log("✔ Готово.")
+        from . import plus
+        import time as _time
+        plus.record(self.tool.tid, files, outs, _time.time() - self._t_run if self._t_run else 0)
+        if outs:
+            plus.celebrate(self, f"Готово: файлов {len(outs)}")
         if self.main:
             self.main.refresh_recent()
             if outs:
                 self.main.toast(f"✔ {self.tool.title}: готово, файлов {len(outs)}")
 
     def on_fail(self, msg: str):
+        from . import plus
+        plus.play("error")
         self.run_btn.setEnabled(True)
         self.stop_btn.setEnabled(False)
         self.log("✖ " + msg)
@@ -715,6 +966,8 @@ class ChatWindow(QMainWindow):
         from .textio import extract_text
         parts = []
         for f in self.files.paths():
+            if Path(f).suffix.lower() in IMG_EXT:
+                continue          # картинки ИИ смотрит сам, см. send()
             if f not in self._ctx_cache:
                 try:
                     self._ctx_cache[f] = extract_text(f, limit=80000)
@@ -745,8 +998,21 @@ class ChatWindow(QMainWindow):
             ctxt = self._context()
             system = ("Ты помощник по документам в программе Office Studio. Отвечай по-русски, если не просят иначе. "
                       + (f"Вот содержимое файлов пользователя:\n\n{ctxt}" if ctxt else ""))
-            msgs = self.history + [{"role": "user", "content": q}]
-            return ai.chat(msgs, system=system)
+            if ai.is_local() and len(system) > 16000:
+                system = system[:16000] + "\n…(дальше текст не поместился в память ИИ на компьютере)"
+            msgs = self.history[-8:] + [{"role": "user", "content": q}]
+            imgs = []
+            for f in self.files.paths():
+                if Path(f).suffix.lower() in IMG_EXT and len(imgs) < 3:
+                    import base64
+                    import io
+                    from .tools_scan import open_image
+                    im = open_image(f).convert("RGB")
+                    im.thumbnail((1600, 1600))
+                    buf = io.BytesIO()
+                    im.save(buf, "JPEG", quality=88)
+                    imgs.append(base64.b64encode(buf.getvalue()).decode())
+            return ai.chat(msgs, system=system, images=imgs or None, mime="image/jpeg")
 
         w = Worker(job)
         w.done.connect(lambda ans: self._answer(q, ans))
@@ -813,12 +1079,20 @@ class ChainWindow(QMainWindow):
         self.stop_btn = QPushButton("■ Стоп")
         row.addWidget(self.stop_btn)
         row.addStretch(1)
+        self.save_btn = QPushButton("💾 Сохранить как кнопку")
+        self.save_btn.setToolTip("Эта цепочка шагов появится на главном экране одной кнопкой")
+        self.save_btn.clicked.connect(lambda: self.save_chain(plan))
+        row.addWidget(self.save_btn)
         self.open_btn = QPushButton("📂 Открыть результат")
         self.open_btn.setEnabled(False)
         row.addWidget(self.open_btn)
         lay.addLayout(row)
         self.setCentralWidget(root)
         self.outputs: list[str] = []
+        self._files = list(files)
+        self._plan = plan
+        import time as _time
+        self._t0 = _time.time()
         self.open_btn.clicked.connect(lambda: open_path(self.outputs[-1] if len(self.outputs) == 1
                                                         else str(Path(self.outputs[-1]).parent)))
         w = Worker(lambda: None)
@@ -874,9 +1148,83 @@ class ChainWindow(QMainWindow):
         self.logbox.appendPlainText(f"✔ Всё готово. Файлов: {len(self.outputs)}")
         for o in self.outputs[:30]:
             self.logbox.appendPlainText("   " + o)
+        from . import plus
+        import time as _time
+        for st in self._plan.get("steps", []):
+            if st.get("tool") in TOOLS:
+                plus.record(st["tool"], self._files, self.outputs, (_time.time() - self._t0) / max(1, len(self._plan["steps"])))
         if self.outputs:
             push_recent("recent_outputs", self.outputs)
             self.main.refresh_recent()
+            plus.celebrate(self, "Всё готово!")
+
+    def save_chain(self, plan: dict):
+        from PySide6.QtWidgets import QInputDialog
+        from . import plus
+        name, ok = QInputDialog.getText(self, "Сохранить цепочку", "Как назвать кнопку?",
+                                        text=str(plan.get("say", "Моя цепочка"))[:40])
+        if ok and name.strip():
+            plus.save_chain(name.strip(), plan)
+            self.main.rebuild_favs()
+            self.main.toast(f"⛓ Кнопка «{name.strip()}» на главном экране")
+
+
+class UpdateDialog(QDialog):
+    """Новая версия: скачать все части установщика и обновиться одной кнопкой."""
+
+    def __init__(self, main, rel: dict):
+        super().__init__(main)
+        from .core import human_size
+        self.main, self.rel = main, rel
+        self.setWindowTitle("Обновление")
+        self.resize(520, 300)
+        lay = QVBoxLayout(self)
+        h = QLabel(f"🚀 Вышла версия {rel['version']}")
+        h.setObjectName("h1")
+        lay.addWidget(h)
+        size = sum(a.get("size", 0) for a in rel["assets"])
+        t = QLabel(f"У тебя {APP_VERSION}. Скачать {human_size(size)} и обновить? Программа закроется и откроется "
+                   "уже новой. Твои настройки, избранное и шаблоны останутся.")
+        t.setWordWrap(True)
+        lay.addWidget(t)
+        self.bar = QProgressBar()
+        self.bar.hide()
+        lay.addWidget(self.bar)
+        self.status = QLabel("")
+        self.status.setObjectName("muted")
+        lay.addWidget(self.status)
+        lay.addStretch(1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        later = QPushButton("Позже")
+        later.clicked.connect(self.reject)
+        self.go = QPushButton("⬇ Обновить")
+        self.go.setObjectName("primary")
+        self.go.clicked.connect(self.start)
+        row.addWidget(later)
+        row.addWidget(self.go)
+        lay.addLayout(row)
+
+    def start(self):
+        from . import system
+        self.go.setEnabled(False)
+        self.bar.show()
+        self.bar.setMaximum(1000)
+        w = Worker(lambda: None)
+        w.fn = lambda: system.download_update(self.rel, lambda a, b: w.progress.emit(int(a * 1000 / b), 1000),
+                                              w.cancel_event)
+        w.progress.connect(lambda i, n: (self.bar.setValue(i), self.status.setText(f"Скачано {i / 10:.0f}%")))
+        w.done.connect(self.install)
+        w.failed.connect(lambda m: (self.status.setText("✖ " + m.split("\n\n")[0]), self.go.setEnabled(True)))
+        self._w = w
+        w.start()
+
+    def install(self, exe):
+        from . import system
+        self.status.setText("Запускаю установку…")
+        system.run_installer(exe)
+        self.main.really_quit = True
+        QApplication.instance().quit()
 
 
 # ============================================================== настройки
@@ -885,7 +1233,7 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Настройки")
-        self.resize(620, 520)
+        self.resize(720, 720)
         lay = QVBoxLayout(self)
         h = QLabel("⚙ Настройки")
         h.setObjectName("h1")
@@ -929,11 +1277,28 @@ class SettingsDialog(QDialog):
         self.fallback.setVisible(localai.has_bundled())
         form.addRow("", self.fallback)
 
-        self.theme = QComboBox()
-        self.theme.addItem("Тёмная", "dark")
-        self.theme.addItem("Светлая", "light")
-        self.theme.setCurrentIndex(0 if get_setting("theme") == "dark" else 1)
-        form.addRow("Тема:", self.theme)
+        from . import theme as _th
+        self.palette_box = QComboBox()
+        for pid, pal in _th.PALETTES.items():
+            self.palette_box.addItem(pal["title"], pid)
+        self.palette_box.setCurrentIndex(max(0, self.palette_box.findData(_th.palette_id())))
+        form.addRow("Тема оформления:", self.palette_box)
+        self.accent_box = QComboBox()
+        self.accent_box.addItem("Как в теме", "")
+        for name, col in _th.ACCENTS.items():
+            self.accent_box.addItem("●  " + name, col)
+        self.accent_box.setCurrentIndex(max(0, self.accent_box.findData(get_setting("accent", ""))))
+        form.addRow("Акцентный цвет:", self.accent_box)
+        fxrow = QHBoxLayout()
+        self.fx_checks = {}
+        for key, text in (("fx_background", "3D-фон"), ("fx_transitions", "Переходы"), ("fx_confetti", "Конфетти"),
+                          ("sounds", "Звуки")):
+            cb = QCheckBox(text)
+            cb.setChecked(get_setting(key, True))
+            self.fx_checks[key] = cb
+            fxrow.addWidget(cb)
+        fxrow.addStretch(1)
+        form.addRow("Эффекты:", fxrow)
         self.engine = QComboBox()
         for t, v in (("Авто: MS Office, если есть, иначе LibreOffice", "auto"),
                      ("Только MS Office", "msoffice"), ("Только LibreOffice", "libreoffice")):
@@ -962,6 +1327,24 @@ class SettingsDialog(QDialog):
         ob.clicked.connect(lambda: self.outdir.setText(QFileDialog.getExistingDirectory(self) or self.outdir.text()))
         orow.addWidget(ob)
         form.addRow("Папка для результатов:", orow)
+        sysrow = QHBoxLayout()
+        self.tray_cb = QCheckBox("Работать в трее (Win+Shift+O)")
+        self.tray_cb.setChecked(get_setting("tray", True))
+        self.upd_cb = QCheckBox("Проверять обновления")
+        self.upd_cb.setChecked(get_setting("auto_update", True))
+        sysrow.addWidget(self.tray_cb)
+        sysrow.addWidget(self.upd_cb)
+        sysrow.addStretch(1)
+        form.addRow("Система:", sysrow)
+        brow = QHBoxLayout()
+        for text, fn in (("🔄 Проверить обновления", lambda: parent.check_updates(False) if parent else None),
+                         ("🧭 Показать тур", lambda: (self.accept(), parent.start_tour(True)) if parent else None),
+                         ("👁 Папки-наблюдатели…", lambda: WatchDialog(self).exec())):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            brow.addWidget(b)
+        brow.addStretch(1)
+        form.addRow("", brow)
         lay.addLayout(form)
         pl = QLabel(f"Плагины: положи .py файлы в <a href='{QUrl.fromLocalFile(str(plugins_dir())).toString()}'>"
                     f"{plugins_dir()}</a> и перезапусти программу.")
@@ -1051,7 +1434,15 @@ class SettingsDialog(QDialog):
         self._apply()
         set_setting("ai_autorun", self.autorun.isChecked())
         set_setting("ai_fallback_builtin", self.fallback.isChecked())
-        set_setting("theme", self.theme.currentData())
+        set_setting("palette", self.palette_box.currentData())
+        set_setting("accent", self.accent_box.currentData())
+        for key, cb in self.fx_checks.items():
+            set_setting(key, cb.isChecked())
+        set_setting("tray", self.tray_cb.isChecked())
+        set_setting("auto_update", self.upd_cb.isChecked())
+        par = self.parent()
+        if par is not None and hasattr(par, "sound_btn"):
+            par.sound_btn.setText("🔊" if get_setting("sounds", True) else "🔇")
         set_setting("office_engine", self.engine.currentData())
         set_setting("soffice_path", self.soffice.text().strip())
         od = self.outdir.text().strip()
@@ -1059,6 +1450,70 @@ class SettingsDialog(QDialog):
         set_setting("output_folder", od)
         apply_theme(QApplication.instance())
         self.accept()
+
+
+class WatchDialog(QDialog):
+    """Папки-наблюдатели: всё, что попадает в папку, само обрабатывается выбранной функцией."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Папки-наблюдатели")
+        self.resize(720, 460)
+        lay = QVBoxLayout(self)
+        h = QLabel("👁 Папки-наблюдатели")
+        h.setObjectName("h1")
+        lay.addWidget(h)
+        t = QLabel("Кладёшь файл в папку — программа сама его обрабатывает, результат появляется в подпапке «Готово». "
+                   "Работает, пока программа открыта или в трее. Файлы, которые уже лежали в папке, не трогаются.")
+        t.setWordWrap(True)
+        t.setObjectName("muted")
+        lay.addWidget(t)
+        self.list = QListWidget()
+        lay.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        self.tool = QComboBox()
+        for tid in ("pdf_compress", "office_to_pdf", "images_to_pdf", "ocr", "img_compress", "img_convert",
+                    "pdf_to_word", "pdf_watermark", "pdf_numbers", "img_bg_remove", "stamp_pages", "to_txt"):
+            if tid in TOOLS:
+                self.tool.addItem(f"{TOOLS[tid].emoji} {TOOLS[tid].title}", tid)
+        row.addWidget(self.tool, 1)
+        add = QPushButton("➕ Добавить папку")
+        add.clicked.connect(self.add)
+        rem = QPushButton("Удалить")
+        rem.clicked.connect(self.remove)
+        row.addWidget(add)
+        row.addWidget(rem)
+        lay.addLayout(row)
+        close = QPushButton("Готово")
+        close.setObjectName("primary")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close)
+        self.refresh()
+
+    def refresh(self):
+        self.list.clear()
+        for r in get_setting("watch", []) or []:
+            t = TOOLS.get(r.get("tool"))
+            self.list.addItem(f"{r['folder']}   →   {t.title if t else r.get('tool')}")
+
+    def add(self):
+        import time as _time
+        d = QFileDialog.getExistingDirectory(self, "Какую папку отслеживать")
+        if not d:
+            return
+        rules = list(get_setting("watch", []) or [])
+        rules.append({"folder": d, "tool": self.tool.currentData(), "params": {}, "enabled": True,
+                      "since": _time.time()})
+        set_setting("watch", rules)
+        self.refresh()
+
+    def remove(self):
+        i = self.list.currentRow()
+        rules = list(get_setting("watch", []) or [])
+        if 0 <= i < len(rules):
+            rules.pop(i)
+            set_setting("watch", rules)
+            self.refresh()
 
 
 # ============================================================== раскладка «поток» (плитки переносятся как на сайте)
@@ -1247,13 +1702,21 @@ class MainWindow(QMainWindow):
         nl.addWidget(self.search)
         nl.addStretch(1)
         for text, tip, fn in (("⌘  Команды", "Палитра команд (Ctrl+K)", self.open_palette),
+                              ("📊", "Статистика", self.open_stats),
+                              ("🔊" if get_setting("sounds", True) else "🔇", "Звуки интерфейса", self.toggle_sounds),
                               ("🌓", "Тёмная / светлая тема", self.toggle_theme),
-                              ("⚙  Настройки", "Настройки и ключ ИИ", self.open_settings)):
+                              ("⚙  Настройки", "Настройки, темы, ИИ", self.open_settings)):
             b = QPushButton(text)
             b.setObjectName("ghost")
             b.setToolTip(tip)
             b.clicked.connect(fn)
             nl.addWidget(b)
+            if tip == "Звуки интерфейса":
+                self.sound_btn = b
+            if tip == "Статистика":
+                self.tour_stats = b
+            if tip.startswith("Настройки"):
+                self.tour_settings = b
         root.addWidget(nav)
 
         self.scroll = QScrollArea()
@@ -1302,24 +1765,48 @@ class MainWindow(QMainWindow):
         self.ai_files.setToolTip("Перетащи сюда файлы: они попадут в функцию, которую откроешь, или к ИИ")
         frow.addWidget(self.ai_files, 1)
         fcol = QVBoxLayout()
-        b1 = QPushButton("＋ Файлы")
-        b1.clicked.connect(lambda: self.ai_files.add_paths(QFileDialog.getOpenFileNames(self, "Файлы")[0]))
+        b1 = QPushButton("📂 Выбрать файлы")
+        b1.setToolTip("Документы, таблицы, PDF, фото и картинки — можно сразу несколько")
+        b1.clicked.connect(self.pick_files)
+        b3 = QPushButton("📋 Вставить")
+        b3.setToolTip("Вставить скопированные файлы или скриншот (Ctrl+V)")
+        b3.clicked.connect(lambda: self._pasted(self.ai_files.paste()))
         b2 = QPushButton("Очистить")
         b2.clicked.connect(self.ai_files.clear)
         fcol.addWidget(b1)
+        fcol.addWidget(b3)
         fcol.addWidget(b2)
         frow.addLayout(fcol)
         il.addLayout(frow)
-        dh = QLabel("⤓ Перетащи файлы в любое место окна")
+        dh = QLabel("⤓ Перетащи файлы в любое место окна, выбери кнопкой или вставь Ctrl+V (можно скриншот и фото)")
         dh.setObjectName("muted")
         il.addWidget(dh)
-        lay.addWidget(GlowFrame(inner))
+        sugg_host = QWidget()
+        self.sugg = FlowLayout(sugg_host, 8)
+        il.addWidget(sugg_host)
+        self.ai_files.changed.connect(self.update_suggestions)
+        self.ai_frame = GlowFrame(inner)
+        lay.addWidget(self.ai_frame)
+
+        # --- избранное и свои цепочки
+        self.fav_title = QLabel("★ Избранное и мои цепочки")
+        self.fav_title.setObjectName("section")
+        lay.addWidget(self.fav_title)
+        fav_host = QWidget()
+        self.fav_flow = FlowLayout(fav_host, 10)
+        lay.addWidget(fav_host)
+        self.fav_hint = QLabel("Нажми правой кнопкой на любую плитку → «В избранное». Цепочку из нескольких шагов ИИ "
+                               "можно сохранить кнопкой «Сохранить как кнопку».")
+        self.fav_hint.setObjectName("muted")
+        self.fav_hint.setWordWrap(True)
+        lay.addWidget(self.fav_hint)
 
         # --- популярное (бенто)
         h = QLabel("Популярное")
         h.setObjectName("section")
         lay.addWidget(h)
         bento_host = QWidget()
+        self.tour_popular = bento_host
         self.bento = FlowLayout(bento_host, 14)
         self.big_tiles = []
         for i, (tid, desc) in enumerate(POPULAR):
@@ -1336,6 +1823,7 @@ class MainWindow(QMainWindow):
         h2.setObjectName("section")
         lay.addWidget(h2)
         chips_host = QWidget()
+        self.tour_chips = chips_host
         self.chips = FlowLayout(chips_host, 8)
         self.chip_buttons: dict[str, QPushButton] = {}
         for gid, text in [("all", "Все")] + [(g.gid, f"{g.emoji} {g.title}") for g in GROUPS]:
@@ -1372,6 +1860,12 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.refresh_recent()
         self.rebuild_tiles()
+        self.rebuild_favs()
+        install_paste(self, self.ai_files, after=self._pasted)
+        self.really_quit = False
+        self.tray = None
+        self.hotkey = None
+        self.watcher = None
         if files:
             self.ai_files.add_paths(files)
         if not ai.is_configured():
@@ -1386,9 +1880,188 @@ class MainWindow(QMainWindow):
         g = GROUP_BY_ID.get(t.group)
         tile = AnimTile(t.tid, t.title, g.title if g else "", t.group, t.emoji,
                         colors=tile_colors(self.tool_index.get(t.tid, 0)), big=big, delay=delay, desc=desc or t.desc)
-        tile.setToolTip(t.desc)
-        tile.clicked.connect(lambda tid=t.tid: self.open_tool(tid, self.ai_files.paths()))
+        tile.setToolTip(t.desc + "\n\nПравая кнопка — в избранное")
+        tile.clicked.connect(lambda tid=t.tid, tl=tile: self.open_tool(tid, self.ai_files.paths(), src=tl))
+        tile.setContextMenuPolicy(Qt.CustomContextMenu)
+        tile.customContextMenuRequested.connect(lambda pos, tid=t.tid, tl=tile: self.tile_menu(tid, tl, pos))
         return tile
+
+    def tile_menu(self, tid: str, tile, pos):
+        from PySide6.QtWidgets import QMenu
+        from . import plus
+        m = QMenu(self)
+        fav = tid in plus.favorites()
+        a1 = m.addAction("☆ Убрать из избранного" if fav else "★ В избранное")
+        a2 = m.addAction("Открыть")
+        act = m.exec(tile.mapToGlobal(pos))
+        if act == a1:
+            on = plus.toggle_favorite(tid)
+            self.rebuild_favs()
+            self.toast("★ Добавлено в избранное" if on else "Убрано из избранного")
+        elif act == a2:
+            self.open_tool(tid, self.ai_files.paths(), src=tile)
+
+    def rebuild_favs(self):
+        from . import plus
+        clear_layout(self.fav_flow)
+        favs, cs = plus.favorites(), plus.chains()
+        for i, tid in enumerate(favs):
+            self.fav_flow.addWidget(self._make_tile(TOOLS[tid], delay=0.03 * i))
+        for c in cs:
+            b = QPushButton(f"⛓ {c['name']}")
+            b.setObjectName("recentChip")
+            b.setToolTip(" → ".join(TOOLS[s['tool']].title for s in c["steps"] if s.get("tool") in TOOLS)
+                         + "\n\nПравая кнопка — удалить")
+            b.clicked.connect(lambda _=False, cc=c: self.run_chain(cc))
+            b.setContextMenuPolicy(Qt.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda pos, cc=c, bb=b: self._chain_menu(cc, bb, pos))
+            self.fav_flow.addWidget(b)
+        self.fav_hint.setVisible(not favs and not cs)
+        QTimer.singleShot(0, self._fit_big)
+
+    def _chain_menu(self, c, b, pos):
+        from PySide6.QtWidgets import QMenu
+        from . import plus
+        m = QMenu(self)
+        a = m.addAction("Удалить цепочку")
+        if m.exec(b.mapToGlobal(pos)) == a:
+            plus.delete_chain(c["name"])
+            self.rebuild_favs()
+
+    def run_chain(self, c: dict):
+        files = self.ai_files.paths()
+        if not files:
+            files = QFileDialog.getOpenFileNames(self, f"Файлы для «{c['name']}»")[0]
+            if not files:
+                return
+        w = ChainWindow({"steps": c["steps"], "say": c.get("say") or c["name"]}, files, self)
+        w.show()
+        self.windows.append(w)
+
+    def pick_files(self):
+        flt = ("Все поддерживаемые (*.pdf *.doc *.docx *.odt *.rtf *.txt *.md *.xls *.xlsx *.csv *.ods *.ppt *.pptx "
+               "*.odp *.html *.jpg *.jpeg *.png *.webp *.heic *.heif *.bmp *.gif *.tif *.tiff);;"
+               "Фото и картинки (*.jpg *.jpeg *.png *.webp *.heic *.heif *.bmp *.gif *.tif *.tiff);;Все файлы (*)")
+        paths, _ = QFileDialog.getOpenFileNames(self, "Выбрать файлы", "", flt)
+        if paths:
+            self.ai_files.add_paths(paths)
+
+    def _pasted(self, n: int):
+        self.toast(f"📋 Вставлено файлов: {n}" if n else "В буфере обмена нет файлов или картинки")
+
+    def update_suggestions(self):
+        """Бросил файл — сразу видно три подходящих действия."""
+        from . import plus
+        clear_layout(self.sugg)
+        files = self.ai_files.paths()
+        tids = plus.suggestions(files)
+        if not tids:
+            return
+        lbl = QLabel("✨ Предлагаю:")
+        lbl.setObjectName("muted")
+        self.sugg.addWidget(lbl)
+        from .fx import tile_colors
+        for tid in tids:
+            t = TOOLS[tid]
+            b = QPushButton(f"{t.emoji}  {plus.SHORT.get(tid, t.title)}")
+            b.setObjectName("suggest")
+            c1, c2 = tile_colors(self.tool_index.get(tid, 0))
+            b.setStyleSheet(f"QPushButton#suggest {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {c1.name()},"
+                            f" stop:1 {c2.name()}); color: white; border: none; border-radius: 14px; padding: 7px 16px; }}"
+                            f"QPushButton#suggest:hover {{ border: 2px solid white; }}")
+            b.setToolTip(t.desc)
+            b.clicked.connect(lambda _=False, tt=tid, bb=b: self.quick_action(tt, bb))
+            self.sugg.addWidget(b)
+
+    def quick_action(self, tid: str, src=None):
+        t = TOOLS[tid]
+        win = self.open_tool(tid, self.ai_files.paths(), src=src)
+        if isinstance(win, ToolWindow) and get_setting("ai_autorun", True) and \
+                not any(p.kind in ("text", "multiline", "password") and not p.default and p.key in
+                        ("text", "new_password", "instruction") for p in t.params):
+            QTimer.singleShot(500, win.run_tool)
+
+    def open_stats(self):
+        from .plus import StatsWindow
+        StatsWindow(self).exec()
+
+    def toggle_sounds(self):
+        on = not get_setting("sounds", True)
+        set_setting("sounds", on)
+        self.sound_btn.setText("🔊" if on else "🔇")
+        self.toast("Звуки включены" if on else "Звуки выключены")
+        if on:
+            from . import plus
+            plus.play("click")
+
+    def start_tour(self, force: bool = False):
+        from . import plus
+        if get_setting("tour_done", False) and not force:
+            return
+        steps = [(None, "Привет! Это Office Studio 👋", "Короткий тур на полминуты: где что лежит и как ИИ всё делает сам."),
+                 (self.ai_frame, "Главное поле", "Кладёшь сюда файл (перетащи, «Выбрать файлы» или Ctrl+V) и пишешь "
+                                                 "или говоришь 🎤, что сделать. ИИ сам выберет функцию, откроет её и сделает."),
+                 (self.tour_popular, "Популярное", "Самые нужные функции. Каждая плитка показывает анимацией, что она делает."),
+                 (self.tour_chips, "Все функции по разделам", "PDF, Word, Excel, сканы, картинки, QR, подписи и многое другое. "
+                                                              "Правая кнопка на плитке — в избранное."),
+                 (self.search, "Поиск", "Ищи по словам: «сжать», «пдф в ворд». Ctrl+K — палитра команд."),
+                 (self.tour_settings, "Настройки", "Темы оформления и цвет, ИИ, звуки, папки-наблюдатели, обновления.")]
+        self._tour = plus.Tour(self, steps)
+
+    def closeEvent(self, e):
+        if (not self.really_quit and self.tray is not None and get_setting("tray", True)
+                and QApplication.platformName() != "offscreen"):
+            e.ignore()
+            self.hide()
+            if not get_setting("tray_told", False):
+                self.tray.note("Office Studio работает в трее и следит за папками. Win+Shift+O — открыть. "
+                               "Выход — правой кнопкой по значку.")
+                set_setting("tray_told", True)
+            return
+        super().closeEvent(e)
+
+    def start_services(self, tray: bool = True):
+        """Трей, горячая клавиша, папки-наблюдатели, проверка обновлений — после показа окна."""
+        from . import system
+        if tray and get_setting("tray", True):
+            try:
+                self.tray = system.Tray(self)
+            except Exception:
+                self.tray = None
+        self.hotkey = system.HotKey(self.summon)
+        self.watcher = system.FolderWatcher(self)
+        self.watcher.processed.connect(self._watched)
+        if get_setting("auto_update", True):
+            QTimer.singleShot(15000, lambda: self.check_updates(quiet=True))
+
+    def summon(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self.aibar.edit.setFocus()
+
+    def _watched(self, path: str, outs: list):
+        msg = f"Папка-наблюдатель: {Path(path).name} → готово ({len(outs)})" if outs else \
+            f"Папка-наблюдатель: не получилось обработать {Path(path).name}"
+        self.toast(msg)
+        if self.tray and not self.isVisible():
+            self.tray.note(msg)
+        self.refresh_recent()
+
+    def check_updates(self, quiet: bool = False):
+        from . import system
+        w = Worker(system.newer_available)
+        w.done.connect(lambda rel: self._update_found(rel, quiet))
+        w.failed.connect(lambda m: None if quiet else info(self, "Не удалось проверить обновления."))
+        self._upd_w = w
+        w.start()
+
+    def _update_found(self, rel, quiet: bool):
+        if not rel:
+            if not quiet:
+                info(self, f"У тебя последняя версия ({APP_VERSION}).")
+            return
+        UpdateDialog(self, rel).exec()
 
     def _soon_tile(self, g, delay: float):
         from .fx import AnimTile, tile_colors
@@ -1483,7 +2156,9 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, self._fit_big)
 
     # ----- окна
-    def open_tool(self, tid: str, files: list[str] | None = None):
+    def open_tool(self, tid: str, files: list[str] | None = None, src=None):
+        from . import plus
+        from .fx import tile_colors
         t = TOOLS.get(tid)
         if not t:
             return None
@@ -1494,7 +2169,11 @@ class MainWindow(QMainWindow):
             w = ChatWindow(files)
         else:
             w = ToolWindow(t, list(files), self)
-        w.show()
+        rect = None
+        if src is not None:
+            from PySide6.QtCore import QRect, QPoint
+            rect = QRect(src.mapToGlobal(QPoint(0, 0)), src.size())
+        plus.morph_open(w, rect, tile_colors(self.tool_index.get(tid, 0)))
         self.windows = [x for x in self.windows if x.isVisible()] + [w]
         return w
 
@@ -1508,7 +2187,12 @@ class MainWindow(QMainWindow):
         self.update()
 
     def toggle_theme(self):
-        set_setting("theme", "light" if get_setting("theme") == "dark" else "dark")
+        from . import theme
+        if theme.is_dark():
+            set_setting("last_dark_palette", theme.palette_id())
+            set_setting("palette", "light")
+        else:
+            set_setting("palette", get_setting("last_dark_palette", "aurora"))
         apply_theme(QApplication.instance())
         for w in QApplication.topLevelWidgets():
             w.update()
@@ -1757,6 +2441,7 @@ def uitest(shots_dir: str | None) -> int:
     samples = {".pdf": str(work / "t.pdf"), ".docx": str(work / "t.docx"), ".xlsx": str(work / "t.xlsx")}
     for theme in ("dark", "light"):
         set_setting("theme", theme)
+        set_setting("palette", "light" if theme == "light" else "aurora")
         apply_theme(app)
         m = MainWindow([samples[".pdf"]])
         m.resize(1360, 880)
@@ -1794,8 +2479,36 @@ def uitest(shots_dir: str | None) -> int:
         s.reject()
         m.toast("Проверка уведомления")
         pump(0.5)
+        # 3.1: статистика, наблюдатели, обновление, тур, подсказки, конфетти, темы
+        from . import plus
+        for dlg in (plus.StatsWindow(m), WatchDialog(m),
+                    UpdateDialog(m, {"version": "99.0.0", "assets": [{"name": "OfficeStudio-Setup.exe", "size": 1}]})):
+            dlg.show()
+            pump(0.3)
+            if shots:
+                dlg.grab().save(str(shots / f"{type(dlg).__name__}_{theme}.png"))
+            dlg.close()
+        m.start_tour(True)
+        pump(0.3)
+        if shots:
+            m.grab().save(str(shots / f"tour_{theme}.png"))
+        m._tour.close_tour()
+        plus.celebrate(m, "Готово!")
+        pump(0.4)
+        m.really_quit = True
         m.close()
         pump(0.2)
+    for pid in ("neon", "graphite"):
+        set_setting("palette", pid)
+        apply_theme(app)
+        m2 = MainWindow([])
+        m2.show()
+        pump(0.4)
+        if shots:
+            m2.grab().save(str(shots / f"palette_{pid}.png"))
+        m2.really_quit = True
+        m2.close()
+    set_setting("palette", "aurora")
     set_setting("theme", "dark")
     if errors:
         (Path.home() / "officestudio_uitest_error.txt").write_text("\n\n".join(errors), "utf-8")
@@ -1823,12 +2536,42 @@ def main(argv: list[str]) -> int:
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
     apply_theme(app)
+    from . import plus, system, localai
+    splash = None
+    hidden = "--tray" in argv            # автозапуск с Windows: сразу в трей
+    if QApplication.platformName() != "offscreen" and not hidden:
+        splash = plus.make_splash()
+        splash.show()
+        plus.splash_message(splash, "Загружаю функции…")
     load_plugins()
-    files = [a for a in argv[1:] if Path(a).exists()]
+    action, files = system.parse_cli(argv)
+    if splash:
+        plus.splash_message(splash, "Готовлю окно…")
     win = MainWindow(files)
-    win.show()
-    from . import localai
-    if ai.current_pid() == "builtin" and localai.has_bundled():
+    if not hidden:
+        win.show()
+    if splash:
+        splash.finish(win)
+    if ai.current_pid() == "builtin" and localai.has_bundled() and not hidden:
         QTimer.singleShot(1500, localai.warmup)      # модель грузится в фоне, пока человек смотрит на экран
     app.aboutToQuit.connect(localai.stop)
+    win.start_services(tray=(action == "open"))
+    if win.tray is not None and get_setting("tray", True):
+        app.setQuitOnLastWindowClosed(False)
+    app.aboutToQuit.connect(lambda: win.hotkey.release() if win.hotkey else None)
+    # запуск из меню проводника: «Office Studio → В PDF / Сжать / Распознать…»
+    if action not in ("open",) and files:
+        if action == "ask":
+            QTimer.singleShot(300, lambda: (win.aibar.edit.setFocus(), win.toast("Напиши или скажи 🎤, что сделать с файлом")))
+        else:
+            tid = system.tool_for_action(action, files)
+            if tid:
+                QTimer.singleShot(400, lambda: win.quick_action(tid))
+            else:
+                QTimer.singleShot(400, lambda: win.toast("Для этого файла такое действие не подходит — "
+                                                         "выбери функцию или спроси ИИ"))
+    elif not files and not hidden:
+        QTimer.singleShot(900, win.start_tour)
+    if hidden and win.tray is None:
+        win.show()
     return app.exec()

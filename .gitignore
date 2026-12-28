@@ -7,3 +7,4 @@ dist/
 ai-runtime/
 build_ai/
 assets/tessdata/
+assets/vosk-ru/

@@ -14,7 +14,8 @@ from .core import get_setting
 
 
 def dark() -> bool:
-    return get_setting("theme", "dark") == "dark"
+    from .theme import is_dark
+    return is_dark()
 
 
 # ============================================================== общий таймер анимаций
@@ -77,30 +78,55 @@ def group_colors(gid: str) -> tuple[QColor, QColor]:
 # ============================================================== живой фон
 
 class Aurora(QWidget):
-    """Плавающие цветные пятна на тёмном фоне, как на современных сайтах."""
+    """Фон как у современных сайтов: плавающие цветные пятна, объёмные частицы-«созвездие», которые
+    расступаются от мышки и тянутся к ней линиями, и мягкое пятно света за курсором."""
+
+    N = 64
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        import random
         self.t = 0.0
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         ticker().tick.connect(self._tick)
         self._frame = 0
+        rnd = random.Random(7)
+        # x, y в долях экрана, z — глубина (0 — далеко, 1 — близко), скорость
+        self.parts = [[rnd.random(), rnd.random(), rnd.random() ** 1.6, rnd.uniform(-1, 1), rnd.uniform(-1, 1)]
+                      for _ in range(self.N)]
+        self.mouse = QPointF(-1000, -1000)
+        self.smooth = QPointF(-1000, -1000)
 
     def _tick(self, t):
         self._frame += 1
-        if self._frame % 2 == 0 and self.isVisible():  # фону хватает 15 кадров в секунду
+        if self._frame % 2 == 0 and self.isVisible() and get_setting("fx_background", True):
+            dt = t - self.t if self.t else 0.066
             self.t = t
+            from PySide6.QtGui import QCursor
+            pos = self.mapFromGlobal(QCursor.pos())
+            self.mouse = QPointF(pos) if self.rect().contains(pos) else QPointF(-1000, -1000)
+            k = 0.18
+            if self.smooth.x() < -500:
+                self.smooth = QPointF(self.mouse)
+            else:
+                self.smooth = QPointF(self.smooth.x() + (self.mouse.x() - self.smooth.x()) * k,
+                                      self.smooth.y() + (self.mouse.y() - self.smooth.y()) * k)
+            for pt in self.parts:
+                sp = 0.004 + 0.01 * pt[2]
+                pt[0] = (pt[0] + pt[3] * sp * dt) % 1.0
+                pt[1] = (pt[1] + pt[4] * sp * dt * 0.7) % 1.0
             self.update()
 
     def paintEvent(self, e):
+        from .theme import palette
+        pal = palette()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        d = dark()
-        p.fillRect(self.rect(), QColor("#0d1020") if d else QColor("#eef2fb"))
-        blobs = [("#4f46e5", 0.18, 0.15, 0.55), ("#06b6d4", 0.82, 0.25, 0.45), ("#db2777", 0.65, 0.85, 0.5),
-                 ("#22c55e", 0.15, 0.85, 0.35)]
-        for i, (col, x, y, rad) in enumerate(blobs):
+        d = pal["dark"]
+        p.fillRect(self.rect(), QColor(pal["base"]))
+        for i, (col, x, y, rad) in enumerate(zip(pal["blobs"], (0.18, 0.82, 0.65, 0.15), (0.15, 0.25, 0.85, 0.85),
+                                                 (0.55, 0.45, 0.5, 0.35))):
             cx = W * (x + 0.06 * math.sin(self.t * 0.21 + i * 1.7))
             cy = H * (y + 0.05 * math.cos(self.t * 0.17 + i * 2.3))
             r = max(W, H) * rad
@@ -112,13 +138,68 @@ class Aurora(QWidget):
             c2.setAlpha(0)
             g.setColorAt(1, c2)
             p.fillRect(self.rect(), QBrush(g))
-        # лёгкая сетка, как у сайтов-лендингов
-        p.setPen(QPen(QColor(255, 255, 255, 10) if d else QColor(30, 40, 90, 12), 1))
+        # сетка, как у сайтов-лендингов
+        p.setPen(QPen(QColor(255, 255, 255, 9) if d else QColor(30, 40, 90, 11), 1))
         step = 48
         for x in range(0, W, step):
             p.drawLine(x, 0, x, H)
         for y in range(0, H, step):
             p.drawLine(0, y, W, y)
+        if not get_setting("fx_background", True):
+            return
+        m = self.smooth
+        has_mouse = m.x() > -500
+        # пятно света за курсором
+        if has_mouse:
+            from .theme import accent
+            g = QRadialGradient(m, 260)
+            a = QColor(accent())
+            a.setAlpha(60 if d else 45)
+            g.setColorAt(0, a)
+            a2 = QColor(a)
+            a2.setAlpha(0)
+            g.setColorAt(1, a2)
+            p.fillRect(QRectF(m.x() - 260, m.y() - 260, 520, 520), QBrush(g))
+        # частицы с глубиной: ближние крупнее, ярче и сильнее смещаются за мышкой (параллакс)
+        cx0, cy0 = (m.x() - W / 2, m.y() - H / 2) if has_mouse else (0.0, 0.0)
+        pts = []
+        for x, y, z, _, _ in self.parts:
+            px = x * W - cx0 * 0.04 * z
+            py = y * H - cy0 * 0.04 * z
+            if has_mouse:           # расступаются от курсора
+                dx, dy = px - m.x(), py - m.y()
+                dd = math.hypot(dx, dy)
+                if dd < 140 and dd > 0.1:
+                    push = (140 - dd) / 140 * 28 * (0.4 + z)
+                    px += dx / dd * push
+                    py += dy / dd * push
+            pts.append((px, py, z))
+        base = QColor(255, 255, 255) if d else QColor(60, 70, 140)
+        for i in range(len(pts)):
+            x1, y1, z1 = pts[i]
+            for j in range(i + 1, len(pts)):
+                x2, y2, z2 = pts[j]
+                dd = abs(x1 - x2) + abs(y1 - y2)
+                if dd < 150:
+                    c = QColor(base)
+                    c.setAlpha(int((1 - dd / 150) * 38 * (0.3 + (z1 + z2) / 2)))
+                    p.setPen(QPen(c, 1))
+                    p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+            if has_mouse:
+                dd = math.hypot(x1 - m.x(), y1 - m.y())
+                if dd < 220:
+                    from .theme import accent
+                    c = QColor(accent())
+                    c.setAlpha(int((1 - dd / 220) * 120))
+                    p.setPen(QPen(c, 1.2))
+                    p.drawLine(QPointF(x1, y1), m)
+        p.setPen(Qt.NoPen)
+        for x, y, z in pts:
+            c = QColor(base)
+            c.setAlpha(int(60 + 150 * z) if d else int(50 + 110 * z))
+            p.setBrush(c)
+            r = 1.0 + 2.6 * z
+            p.drawEllipse(QPointF(x, y), r, r)
 
 
 # ============================================================== рисование анимаций
@@ -1068,7 +1149,7 @@ class AnimTile(QWidget):
     def _tick(self, t):
         if not self.isVisible():
             return
-        speed = 1.0 + 0.8 * self.hover
+        speed = 1.0 + 2.2 * self.hover + 3.0 * self.press      # при наведении и нажатии иконка «оживает»
         self.t += 0.033 * speed
         self.hover += (self.target_hover - self.hover) * 0.15
         goal_x = (self.my - 0.5) * -14 * self.hover
@@ -1255,11 +1336,27 @@ class AnimIcon(QWidget):
         self.colors = colors or group_colors(group)
         self.setFixedSize(int(size * 1.5), size)
         self.t = 0.0
+        self.hover = 0.0
+        self.target = 0.0
+        self.bounce = 0.0
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setCursor(Qt.PointingHandCursor)
         ticker().tick.connect(self._tick)
+
+    def enterEvent(self, e):
+        self.target = 1.0
+
+    def leaveEvent(self, e):
+        self.target = 0.0
+
+    def mousePressEvent(self, e):
+        self.bounce = 1.0
 
     def _tick(self, t):
         if self.isVisible():
-            self.t = t
+            self.hover += (self.target - self.hover) * 0.15
+            self.bounce *= 0.88
+            self.t += 0.033 * (1.0 + 2.0 * self.hover + 4.0 * self.bounce)
             self.update()
 
     def paintEvent(self, e):
@@ -1267,6 +1364,10 @@ class AnimIcon(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         c1, c2 = self.colors
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        k = 1.0 - 0.08 * math.sin(min(1.0, self.bounce) * math.pi) + 0.03 * self.hover
+        p.translate(r.center())
+        p.scale(k, k)
+        p.translate(-r.center())
         g = QLinearGradient(r.topLeft(), r.bottomRight())
         g.setColorAt(0, c1)
         g.setColorAt(1, c2)
