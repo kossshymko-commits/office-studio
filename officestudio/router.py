@@ -105,11 +105,11 @@ def guess_params(t: Tool, text: str) -> dict:
     out: dict = {}
     m = re.search(r"парол[ьемя]*\s*[:\-—]?\s*[«\"']?([^\s«»\"',;]+)", text, re.I)
     if m:
-        # «поставь пароль» — новый пароль; «сними/открой с паролем» — пароль от файла
-        for k in (("new_password", "password") if "new_password" in keys else ("password", "pass", "pwd")):
-            if k in keys:
-                out[k] = m.group(1)
-                break
+        # «поставь пароль» — новый пароль; «сними/открой/файл с паролем» — пароль от уже защищённого файла
+        if "new_password" in keys:
+            out["new_password"] = m.group(1)
+        elif "password" in keys and re.search(r"сним|убер|убра|откр|пароль от|с паролем|защищ|под паролем", low):
+            out["password"] = m.group(1)
     m = re.search(r"(?:страниц[аыу]?|стр\.?)\s*([\d][\d\s,\-–]*)", low)
     if m and "pages" in keys:
         out["pages"] = m.group(1).replace("–", "-").replace(" ", "").strip(",")

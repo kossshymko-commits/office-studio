@@ -323,7 +323,13 @@ def plan_for_tool(tool: Tool, files: list[str], request: str, current: dict) -> 
         raise UserError("ИИ ответил не тем форматом.")
     if isinstance(res.get("params"), dict):
         known = {p.key for p in tool.params}
-        res["params"] = {k: v for k, v in res["params"].items() if k in known}
+        raw = dict(res["params"])
+        if "new_password" in known and raw.get("password") and not raw.get("new_password") and not current.get("new_password"):
+            raw["new_password"] = raw.pop("password")
+        res["params"] = {k: v for k, v in raw.items() if k in known}
+        from . import router
+        for k, v in router.guess_params(tool, request).items():
+            res["params"].setdefault(k, v)
     if res.get("switch_tool") and res["switch_tool"] not in TOOLS:
         res.pop("switch_tool")
     return res
@@ -372,8 +378,11 @@ def _clean_plan(res: Any) -> dict:
         if not isinstance(st, dict) or st.get("tool") not in TOOLS:
             continue
         t = TOOLS[st["tool"]]
-        raw = st.get("params") if isinstance(st.get("params"), dict) else {}
+        raw = dict(st.get("params")) if isinstance(st.get("params"), dict) else {}
         known = {p.key for p in t.params}
+        # «поставь пароль» — это новый пароль, а не пароль от уже защищённого файла
+        if "new_password" in known and raw.get("password") and not raw.get("new_password"):
+            raw["new_password"] = raw.pop("password")
         params = coerce_params(t, {k: v for k, v in raw.items() if k in known})
         params = {k: v for k, v in params.items() if k in raw}
         steps.append({"tool": t.tid, "params": params,
@@ -392,6 +401,10 @@ def plan_chain(files: list[str], request: str, unbuilt: str) -> dict:
         res = _clean_plan(ask_json(SYSTEM_PLAN, user))
     except UserError:
         res = {"steps": []}
+    # то, что точно понятно из слов (пароль, страницы, угол), добавляем сами, если ИИ это пропустил
+    for st in res.get("steps") or []:
+        for k, v in router.guess_params(TOOLS[st["tool"]], request).items():
+            st["params"].setdefault(k, v)
     if not res.get("steps") and not res.get("answer"):
         # ИИ не справился — подбираем инструмент сами по словам
         score, t = router.best(request, files)

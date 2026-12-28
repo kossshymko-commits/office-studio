@@ -2389,6 +2389,8 @@ def aitest() -> int:
                 plan = ai.plan_chain(files, req, "")
                 got = [s["tool"] for s in plan.get("steps", [])]
                 good = got == want
+                if "pdf_protect" in got:      # пароль должен попасть именно в «новый пароль»
+                    good = good and any(s.get("params", {}).get("new_password") == "2580" for s in plan["steps"])
                 ok += good
                 rep.append(f"{'✔' if good else '✖'} «{req}» → {got} {[s.get('params') for s in plan.get('steps', [])]} "
                            f"({_t.time() - t0:.0f} с)")
