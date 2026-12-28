@@ -32,11 +32,13 @@ class AIPanel(QWidget):
             h.setWordWrap(True)
             lay.addWidget(h)
         grid = QGridLayout()
+        # длинные подписи кнопок не помещаются в два столбца — тогда ставим их в один
+        ncol = 1 if any(len(lbl) > 13 for lbl, _ in presets) else 2
         for i, (label, prompt) in enumerate(presets):
             b = QPushButton(label)
             b.setToolTip(prompt)
             b.clicked.connect(lambda _=False, p=prompt: self.run(p))
-            grid.addWidget(b, i // 2, i % 2)
+            grid.addWidget(b, i // ncol, i % ncol)
         lay.addLayout(grid)
         self.edit = QPlainTextEdit()
         self.edit.setPlaceholderText("Напиши, что сделать… (Ctrl+Enter)")
@@ -68,12 +70,13 @@ class AIPanel(QWidget):
     def run(self, request: str):
         from .gui import Worker
         if not ai.is_configured():
-            self.out.setPlainText("ИИ ещё не настроен: в главном окне нажми ⚙ Настройки и вставь ключ.")
+            self.out.setPlainText("ИИ не настроен: в главном окне нажми ⚙ Настройки и выбери «Встроенный ИИ».")
             return
         self.send.setEnabled(False)
         self.out.setPlainText("ИИ думает…")
         system, user = self.build_prompt(request)
-        w = Worker(ai.chat, [{"role": "user", "content": user}], system)
+        jm = "JSON" in system and "MODE:" not in system   # строгий JSON — особенно важно для ИИ на компьютере
+        w = Worker(lambda: ai.chat([{"role": "user", "content": user}], system, json_mode=jm))
         w.done.connect(lambda ans: self._done(ans, request))
         w.failed.connect(self._fail)
         self._w = w

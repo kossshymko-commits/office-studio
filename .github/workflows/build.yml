@@ -15,7 +15,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +32,57 @@ jobs:
       - name: Быстрая проверка инструментов
         run: python tests/smoke_test.py "$env:RUNNER_TEMP\smoke"
 
+      - name: Языки распознавания (русский и английский)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force assets/tessdata | Out-Null
+          foreach ($l in "rus","eng") {
+            Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata" -OutFile "assets/tessdata/$l.traineddata"
+          }
+          Get-ChildItem assets/tessdata | Format-Table Name, Length
+
+      - name: Встроенный ИИ — движок Ollama
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip" -OutFile "$env:RUNNER_TEMP\ollama.zip"
+          Expand-Archive "$env:RUNNER_TEMP\ollama.zip" -DestinationPath build_ai -Force
+          Get-ChildItem build_ai | Format-Table Name, Length
+
+      - name: Встроенный ИИ — оставить нужное для видеокарт NVIDIA
+        shell: python
+        run: |
+          import pathlib, shutil
+          lib = pathlib.Path("build_ai/lib/ollama")
+          def size(p): return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+          if lib.exists():
+              for d in sorted(lib.iterdir()):
+                  print(f"{(size(d) if d.is_dir() else d.stat().st_size)/1e6:9.1f} МБ  {d.name}")
+              names = [d.name for d in lib.iterdir() if d.is_dir()]
+              drop = [n for n in names if n.startswith("rocm")]
+              # для NVIDIA хватает одной версии CUDA: оставляем 12 (работает и со старыми, и с новыми драйверами)
+              if any(n.startswith("cuda_v12") for n in names):
+                  drop += [n for n in names if n.startswith("cuda_v13")]
+              for n in drop:
+                  shutil.rmtree(lib / n); print("убрал", n)
+          print(f"движок: {size(pathlib.Path('build_ai'))/1e6:.0f} МБ")
+
+      - name: Встроенный ИИ — модель
+        shell: pwsh
+        env:
+          AI_MODEL: qwen3.5:4b
+        run: |
+          $env:OLLAMA_MODELS = "$pwd\build_ai\models"
+          $env:OLLAMA_HOST = "127.0.0.1:11435"
+          $srv = Start-Process -FilePath "build_ai\ollama.exe" -ArgumentList "serve" -PassThru -WindowStyle Hidden
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod "http://127.0.0.1:11435/api/version" | Out-Null; break } catch { Start-Sleep 1 } }
+          & build_ai\ollama.exe pull $env:AI_MODEL
+          if ($LASTEXITCODE -ne 0) { throw "модель не скачалась" }
+          & build_ai\ollama.exe list
+          & build_ai\ollama.exe show $env:AI_MODEL
+          Stop-Process -Id $srv.Id -Force
+          Set-Content -Path build_ai\model.txt -Value $env:AI_MODEL -NoNewline -Encoding utf8NoBOM
+          "{0:N0} МБ модель" -f ((Get-ChildItem build_ai\models -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
       - name: Версия
         id: ver
         shell: python
@@ -46,7 +97,8 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name OfficeStudio
           --icon assets/icon.ico --add-data "assets;assets"
           --collect-submodules officestudio
-          --collect-data docx --collect-data pptx --collect-data pdfminer
+          --collect-data docx --collect-data pptx --collect-data pdfminer --collect-data barcode
+          --collect-binaries zxingcpp
           --exclude-module tkinter --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick
           --exclude-module PySide6.QtNetwork --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtSql
           --exclude-module PySide6.QtTest --exclude-module PySide6.QtDBus --exclude-module PySide6.QtConcurrent
@@ -77,6 +129,10 @@ jobs:
           for p in files[:25]:
               print(f"{p.stat().st_size/1e6:8.1f}  {p.relative_to(root)}")
 
+      - name: Положить встроенный ИИ рядом с программой
+        shell: pwsh
+        run: Move-Item build_ai dist\OfficeStudio\ai
+
       - name: Проверка собранной программы
         run: |
           $p = Start-Process -FilePath "dist\OfficeStudio\OfficeStudio.exe" -ArgumentList "--selftest" -Wait -PassThru
@@ -95,22 +151,31 @@ jobs:
           name: screenshots-${{ steps.ver.outputs.version }}
           path: ${{ runner.temp }}/shots
 
+      - name: Проверка встроенного ИИ (на процессоре сервера, медленно)
+        timeout-minutes: 45
+        run: |
+          $a = Start-Process -FilePath "dist\OfficeStudio\OfficeStudio.exe" -ArgumentList "--aitest" -Wait -PassThru
+          Get-Content "$env:USERPROFILE\officestudio_aitest.txt" -Encoding utf8 -ErrorAction SilentlyContinue
+          Get-Content "$env:TEMP\officestudio_ai.log" -Tail 40 -ErrorAction SilentlyContinue
+          if ($a.ExitCode -ne 0) { throw "aitest exit $($a.ExitCode)" }
+
       - name: Установщик (Inno Setup)
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.version }} installer\OfficeStudio.iss
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OfficeStudio-Setup-${{ steps.ver.outputs.version }}
-          path: dist/OfficeStudio-Setup.exe
+      - name: Части установщика
+        shell: pwsh
+        run: Get-ChildItem dist -File | Format-Table Name, Length
 
       - name: Выпуск на странице Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: Office Studio ${{ steps.ver.outputs.version }}
-          files: dist/OfficeStudio-Setup.exe
+          files: |
+            dist/OfficeStudio-Setup.exe
+            dist/OfficeStudio-Setup-*.bin
           make_latest: true
           body: |
-            Скачай OfficeStudio-Setup.exe ниже и запусти. Если Windows покажет синее окно, нажми «Подробнее», потом «Выполнить в любом случае».
+            Скачай ВСЕ файлы ниже (OfficeStudio-Setup.exe и OfficeStudio-Setup-1.bin, -2.bin …) в одну папку и запусти OfficeStudio-Setup.exe. Встроенный ИИ уже внутри. Если Windows покажет синее окно, нажми «Подробнее», потом «Выполнить в любом случае».

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 APP_NAME = "Office Studio"
-APP_VERSION = "2.1.0"
+APP_VERSION = "3.0.0"
 
 # ---------------------------------------------------------------- пути
 

@@ -725,6 +725,282 @@ def anim_soon(p, r, t, emoji="✨"):
     p.fillRect(r, g)
 
 
+# ---------------------------------------------------------------- этап 3: скан, картинки, QR, подписи
+
+def _photo(p, r: QRectF, sky=QColor("#60a5fa"), hill=QColor("#22c55e")):
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 240))
+    p.drawRoundedRect(r, 5, 5)
+    inner = r.adjusted(5, 5, -5, -5)
+    p.setBrush(sky)
+    p.drawRect(inner)
+    p.setBrush(QColor("#fde047"))
+    p.drawEllipse(QPointF(inner.right() - inner.width() * 0.25, inner.top() + inner.height() * 0.28),
+                  inner.height() * 0.12, inner.height() * 0.12)
+    path = QPainterPath()
+    path.moveTo(inner.left(), inner.bottom())
+    path.lineTo(inner.left() + inner.width() * 0.35, inner.top() + inner.height() * 0.45)
+    path.lineTo(inner.left() + inner.width() * 0.6, inner.bottom() - inner.height() * 0.25)
+    path.lineTo(inner.left() + inner.width() * 0.78, inner.top() + inner.height() * 0.6)
+    path.lineTo(inner.right(), inner.bottom())
+    path.closeSubpath()
+    p.setBrush(hill)
+    p.drawPath(path)
+
+
+def anim_ocr(p, r, t):
+    """Скан: луч сканера идёт по странице, за ним появляются строки текста."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.7
+    page = QRectF(cx - ph * 0.38, cy - ph / 2, ph * 0.76, ph)
+    _page(p, page, QColor(255, 255, 255, 235), lines=0)
+    u = _cycle(t, 2.2)
+    y = page.top() + 10 + (page.height() - 20) * u
+    for i in range(6):
+        ly = page.top() + 14 + i * (page.height() - 24) / 6
+        w = page.width() * (0.75 if i % 3 else 0.5)
+        p.setPen(QPen(QColor(30, 41, 59, 200 if ly < y else 40), 3, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(page.left() + 9, ly), QPointF(page.left() + 9 + w * (1 if ly < y else 0.6), ly))
+    g = QLinearGradient(0, y - 14, 0, y + 2)
+    g.setColorAt(0, QColor(56, 189, 248, 0))
+    g.setColorAt(1, QColor(56, 189, 248, 170))
+    p.setPen(Qt.NoPen)
+    p.setBrush(g)
+    p.drawRect(QRectF(page.left() - 6, y - 14, page.width() + 12, 16))
+    p.setPen(QPen(QColor("#38bdf8"), 2))
+    p.drawLine(QPointF(page.left() - 8, y), QPointF(page.right() + 8, y))
+    _badge(p, QPointF(page.right() + 4, page.bottom() - 6), "Aa", BLUE.darker(130), 11)
+
+
+def anim_imgconvert(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    _photo(p, QRectF(cx - s * 0.6, cy - s * 0.45, s * 1.2, s * 0.9))
+    names = ["JPG", "PNG", "WEBP", "HEIC", "ICO"]
+    k = int(t / 0.9) % len(names)
+    u = (t % 0.9) / 0.9
+    p.setOpacity(min(1, u * 4) * (1 - max(0, u - 0.8) * 5))
+    _badge(p, QPointF(cx + s * 0.55, cy + s * 0.45), names[k], VIOLET.darker(120), 12)
+    p.setOpacity(1)
+
+
+def anim_imgcompress(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    k = 0.55 + 0.45 * (math.sin(t * 2) + 1) / 2
+    s = r.height() * 0.6 * k
+    _photo(p, QRectF(cx - s * 0.6, cy - s * 0.42, s * 1.2, s * 0.84))
+    p.setPen(QPen(QColor(255, 255, 255, 200), 2.5, Qt.SolidLine, Qt.RoundCap))
+    for sx in (-1, 1):
+        x0 = cx + sx * r.height() * 0.55
+        x1 = cx + sx * (s * 0.6 + 8)
+        _arrow(p, QPointF(x0, cy), QPointF(x1, cy), QColor(255, 255, 255, 200), 2.5)
+
+
+def anim_imgresize(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    k = 0.6 + 0.4 * (math.sin(t * 1.7) + 1) / 2
+    w, h = r.height() * 0.85 * k, r.height() * 0.6 * k
+    rr = QRectF(cx - w / 2, cy - h / 2, w, h)
+    _photo(p, rr)
+    p.setPen(QPen(QColor(255, 255, 255, 230), 2, Qt.DashLine))
+    p.setBrush(Qt.NoBrush)
+    p.drawRect(rr.adjusted(-4, -4, 4, 4))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("white"))
+    for pt in (rr.topLeft(), rr.topRight(), rr.bottomLeft(), rr.bottomRight()):
+        p.drawRect(QRectF(pt.x() - 4, pt.y() - 4, 8, 8))
+
+
+def anim_imgcrop(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    w, h = r.height() * 0.95, r.height() * 0.66
+    full = QRectF(cx - w / 2, cy - h / 2, w, h)
+    _photo(p, full)
+    k = _ease((math.sin(t * 1.4) + 1) / 2)
+    crop = full.adjusted(w * 0.18 * k, h * 0.14 * k, -w * 0.18 * k, -h * 0.14 * k)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0, 120))
+    for part in (QRectF(full.left(), full.top(), full.width(), crop.top() - full.top()),
+                 QRectF(full.left(), crop.bottom(), full.width(), full.bottom() - crop.bottom()),
+                 QRectF(full.left(), crop.top(), crop.left() - full.left(), crop.height()),
+                 QRectF(crop.right(), crop.top(), full.right() - crop.right(), crop.height())):
+        p.drawRect(part)
+    p.setPen(QPen(QColor("white"), 2.5))
+    p.setBrush(Qt.NoBrush)
+    p.drawRect(crop)
+
+
+def anim_imgrotate(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.55
+    step = int(t / 1.5) % 4
+    frac = _ease(min(1, (t % 1.5) / 0.5))
+    p.save()
+    p.translate(cx, cy)
+    p.rotate((step + frac) * 90)
+    _photo(p, QRectF(-s * 0.6, -s * 0.42, s * 1.2, s * 0.84))
+    p.restore()
+
+
+def anim_bgremove(p, r, t):
+    """Удаление фона: шахматка «прозрачности» проступает вокруг предмета."""
+    cx, cy = r.center().x(), r.center().y()
+    w, h = r.height() * 0.95, r.height() * 0.7
+    full = QRectF(cx - w / 2, cy - h / 2, w, h)
+    u = _ease((math.sin(t * 1.3) + 1) / 2)
+    cell = 9
+    p.setPen(Qt.NoPen)
+    for i in range(int(w / cell) + 1):
+        for j in range(int(h / cell) + 1):
+            p.setBrush(QColor(255, 255, 255, 230) if (i + j) % 2 else QColor(200, 205, 215, 230))
+            p.drawRect(QRectF(full.left() + i * cell, full.top() + j * cell,
+                              min(cell, full.right() - full.left() - i * cell), min(cell, full.bottom() - full.top() - j * cell)))
+    p.setOpacity(1 - u)
+    p.setBrush(QColor("#22c55e"))
+    p.drawRect(full)
+    p.setOpacity(1)
+    p.setBrush(QColor("#ef4444"))
+    p.drawEllipse(full.center(), h * 0.3, h * 0.3)
+    p.setBrush(QColor(255, 255, 255, 120))
+    p.drawEllipse(QPointF(full.center().x() - h * 0.1, full.center().y() - h * 0.1), h * 0.08, h * 0.08)
+
+
+def _qr(p, rr: QRectF, seed: int = 7, alpha: int = 255):
+    n = 11
+    c = rr.width() / n
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, alpha))
+    p.drawRoundedRect(rr.adjusted(-4, -4, 4, 4), 4, 4)
+    dark = QColor(15, 23, 42, alpha)
+    for i in range(n):
+        for j in range(n):
+            finder = any(i in a and j in b for a, b in ((range(0, 3), range(0, 3)), (range(8, 11), range(0, 3)),
+                                                          (range(0, 3), range(8, 11))))
+            on = finder or ((i * 7 + j * 13 + seed) * 2654435761 >> 7) % 3 == 0
+            if on:
+                p.setBrush(dark)
+                p.drawRect(QRectF(rr.left() + i * c, rr.top() + j * c, c + 0.4, c + 0.4))
+
+
+def anim_qrmake(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.62
+    rr = QRectF(cx - s / 2, cy - s / 2, s, s)
+    k = _cycle(t, 2.4)
+    _qr(p, rr, int(t / 2.4))
+    # клетки «набираются» сверху вниз
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 235))
+    p.drawRect(QRectF(rr.left() - 1, rr.top() + s * min(1, k * 1.4), s + 2, s * (1 - min(1, k * 1.4)) + 1))
+
+
+def anim_qrread(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    rr = QRectF(cx - s / 2, cy - s / 2, s, s)
+    _qr(p, rr, 3)
+    u = _cycle(t, 1.6)
+    y = rr.top() + s * u
+    p.setPen(QPen(QColor("#ef4444"), 2.5))
+    p.drawLine(QPointF(rr.left() - 10, y), QPointF(rr.right() + 10, y))
+    p.setPen(QPen(QColor("white"), 3, Qt.SolidLine, Qt.RoundCap))
+    d, m = s * 0.75, 10
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        x, yy = cx + sx * d, cy + sy * d
+        p.drawLine(QPointF(x, yy), QPointF(x - sx * m, yy))
+        p.drawLine(QPointF(x, yy), QPointF(x, yy - sy * m))
+
+
+def anim_labels(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    cw, ch = r.height() * 0.42, r.height() * 0.24
+    for i in range(3):
+        for j in range(2):
+            k = (i + j * 3)
+            vis = (t * 3) % 8 > k
+            x = cx - cw * 1.5 - 4 + i * (cw + 4)
+            y = cy - ch - 2 + j * (ch + 4)
+            p.setOpacity(1 if vis else 0.25)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 235))
+            p.drawRoundedRect(QRectF(x, y, cw, ch), 3, 3)
+            p.setBrush(QColor(15, 23, 42))
+            for b in range(9):
+                bw = 1.5 if b % 3 else 2.5
+                p.drawRect(QRectF(x + 6 + b * (cw - 12) / 9, y + 4, bw, ch - 10))
+    p.setOpacity(1)
+
+
+def anim_stamp(p, r, t):
+    """Печать опускается на лист и оставляет синий оттиск."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.72
+    page = QRectF(cx - ph * 0.38, cy - ph / 2, ph * 0.76, ph)
+    _page(p, page, QColor(255, 255, 255, 235), lines=4, line_col=QColor(30, 41, 59, 80))
+    u = _cycle(t, 2.0)
+    hit = 0.45
+    sc = QPointF(page.center().x() + ph * 0.08, page.bottom() - ph * 0.22)
+    rad = ph * 0.17
+    if u > hit:
+        a = int(230 * min(1, (u - hit) * 6))
+        p.setPen(QPen(QColor(37, 70, 200, a), 2.5))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(sc, rad, rad)
+        p.drawEllipse(sc, rad * 0.7, rad * 0.7)
+    lift = max(0.0, (hit - u) / hit) if u < hit else min(1.0, (u - hit) * 2.2)
+    top = sc.y() - rad - 6 - lift * ph * 0.45
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#7c3aed"))
+    p.drawRoundedRect(QRectF(sc.x() - rad * 0.95, top, rad * 1.9, rad * 0.55), 4, 4)
+    p.setBrush(QColor("#a78bfa"))
+    p.drawRoundedRect(QRectF(sc.x() - rad * 0.3, top - rad * 0.9, rad * 0.6, rad * 0.95), 4, 4)
+
+
+def anim_signword(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.72
+    page = QRectF(cx - ph * 0.38, cy - ph / 2, ph * 0.76, ph)
+    _page(p, page, BLUE)
+    u = _cycle(t, 2.2)
+    path = QPainterPath()
+    x0, y0 = page.left() + 10, page.bottom() - ph * 0.2
+    path.moveTo(x0, y0)
+    n = 40
+    for i in range(1, n):
+        x = x0 + (page.width() - 20) * i / n
+        y = y0 + math.sin(i * 0.55) * 6 - (i % 9 == 0) * 6
+        path.lineTo(x, y)
+    p.setPen(QPen(QColor("white"), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+    p.setClipRect(QRectF(page.left(), page.top(), 10 + (page.width() - 10) * min(1, u * 1.3), page.height()))
+    p.drawPath(path)
+    p.setClipping(False)
+
+
+def anim_pdfedit(p, r, t):
+    """Редактор PDF: карандаш подчёркивает строку, маркер подсвечивает, чёрная плашка скрывает."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.72
+    page = QRectF(cx - ph * 0.38, cy - ph / 2, ph * 0.76, ph)
+    _page(p, page, QColor(255, 255, 255, 235), lines=0)
+    u = _cycle(t, 3.0)
+    for i in range(5):
+        ly = page.top() + 16 + i * (page.height() - 26) / 5
+        p.setPen(QPen(QColor(30, 41, 59, 170), 3, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(page.left() + 9, ly), QPointF(page.right() - 12, ly))
+    y1 = page.top() + 16 + (page.height() - 26) / 5
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(253, 224, 71, 150))
+    p.drawRect(QRectF(page.left() + 7, y1 - 5, (page.width() - 16) * min(1, u * 3), 10))
+    if u > 0.4:
+        y3 = page.top() + 16 + 3 * (page.height() - 26) / 5
+        p.setBrush(QColor(0, 0, 0, 230))
+        p.drawRect(QRectF(page.left() + 7, y3 - 5, (page.width() - 16) * min(1, (u - 0.4) * 3), 10))
+    pen_x = page.left() + 9 + (page.width() - 20) * min(1, u * 3)
+    p.setPen(QPen(QColor("#f472b6"), 5, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(pen_x, y1 - 2), QPointF(pen_x + 12, y1 - 18))
+
+
 ANIMS = {
     "office_to_pdf": anim_doc2pdf, "pdf_to_word": anim_pdf2doc, "pdf_to_excel": anim_pdf2xls,
     "images_to_pdf": anim_img2pdf, "pdf_to_images": anim_pdf2img, "office_any": anim_formats,
@@ -736,6 +1012,10 @@ ANIMS = {
     "word_editor": anim_write, "sheet_editor": anim_sheet, "slides_editor": anim_slides, "templates": anim_form,
     "autofill": anim_idcard, "mail_merge": anim_mail, "slides_from_doc": anim_doc2slides,
     "slides_from_table": anim_table2slides, "slides_export": anim_film,
+    "ocr": anim_ocr, "img_convert": anim_imgconvert, "img_compress": anim_imgcompress, "img_resize": anim_imgresize,
+    "img_crop": anim_imgcrop, "img_rotate": anim_imgrotate, "img_bg_remove": anim_bgremove,
+    "qr_make": anim_qrmake, "qr_read": anim_qrread, "labels": anim_labels,
+    "stamp_pages": anim_stamp, "sign_word": anim_signword, "pdf_editor": anim_pdfedit,
 }
 
 

@@ -4,3 +4,6 @@ build/
 dist/
 *.spec.bak
 .venv/
+ai-runtime/
+build_ai/
+assets/tessdata/

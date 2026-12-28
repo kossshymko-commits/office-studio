@@ -1,0 +1,139 @@
+"""Быстрый подбор инструмента по словам просьбы и типам файлов — без ИИ.
+
+Нужен для трёх вещей:
+1) ИИ на компьютере получает не весь список из десятков функций, а 10–12 самых подходящих — так он
+   почти не ошибается и отвечает быстрее;
+2) если ИИ вообще недоступен, программа всё равно открывает нужную функцию сама;
+3) простые параметры (страницы, пароль, угол, формат) достаются прямо из текста.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .core import TOOLS, Tool
+
+SYN = {
+    "пдф": "pdf", "ворд": "word docx", "эксель": "excel xlsx", "ексель": "excel xlsx", "докс": "docx",
+    "джпг": "jpg", "жпг": "jpg", "пнг": "png", "поверпоинт": "pptx презентац", "презентац": "pptx презентац слайд",
+    "склей": "объедин склеи merge", "объедин": "объедин склеи", "соедин": "объедин склеи",
+    "раздел": "раздел разбить split", "разбей": "раздел разбить", "разреж": "раздел разбить",
+    "сожми": "сжать сжат уменьш", "сжать": "сжать сжат", "уменьш": "сжать уменьш размер",
+    "пароль": "пароль защит", "запарол": "пароль защит", "сними": "снять убрать",
+    "поверн": "повернуть поворот", "переверн": "повернуть", "водян": "водяной знак",
+    "нумер": "номер нумерац", "скан": "распознать скан ocr", "распозна": "распознать ocr",
+    "текст": "текст", "переведи": "перевести перевод", "перевед": "перевести перевод",
+    "перескаж": "пересказ кратко", "кратко": "пересказ кратко", "резюме": "резюме шаблон",
+    "договор": "договор шаблон", "счёт": "счёт шаблон", "счет": "счёт шаблон", "акт": "акт шаблон",
+    "фон": "фон удалить", "qr": "qr код", "кьюар": "qr код", "штрих": "штрихкод barcode",
+    "подпис": "подпись", "печат": "печать штамп", "этикет": "этикетки", "картин": "картинки изображ фото",
+    "фото": "картинки фото изображ", "таблиц": "таблица excel", "письм": "письмо", "рассылк": "рассылка",
+    "слайд": "слайд презентац", "видео": "видео mp4", "отредакт": "редактор", "редакт": "редактор",
+    "закраш": "скрыть зачерн", "скрой": "скрыть зачерн", "зачерк": "скрыть зачерн",
+}
+
+STOP = set("и в во на с со к ко по из за для от до у о об а но или же ли бы не это мне меня мой моя мои мою "
+           "сделай сделать пожалуйста надо нужно хочу можно файл файлы файла документ документы этот эти этого "
+           "все всё весь".split())
+
+
+def _norm(word: str) -> str:
+    w = word.lower().strip(".,!?;:«»\"'()")
+    return w[:6] if len(w) > 6 else w
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-zа-яё0-9]+", text.lower()) if w not in STOP]
+
+
+def _hay(t: Tool) -> str:
+    from .core import GROUPS
+    g = next((g for g in GROUPS if g.gid == t.group), None)
+    return f"{t.title} {t.desc} {t.keywords} {g.title if g else ''}".lower()
+
+
+def _exts(files: list[str]) -> set[str]:
+    return {Path(f).suffix.lower() for f in files}
+
+
+def accepts(t: Tool, files: list[str]) -> bool:
+    if not files or t.inputs == "*":
+        return True
+    ins = set(t.inputs.split())
+    return any(e in ins for e in _exts(files)) or any(Path(f).is_dir() for f in files)
+
+
+def rank(text: str, files: list[str] | None = None, limit: int = 12) -> list[tuple[float, Tool]]:
+    files = files or []
+    words = _words(text)
+    out = []
+    for t in TOOLS.values():
+        hay = _hay(t)
+        title = t.title.lower()
+        score = 0.0
+        for w in words:
+            keys = [w] + [v for k, vs in SYN.items() if w.startswith(k) for v in vs.split()]
+            hit = 0.0
+            for k in keys:
+                k6 = _norm(k)
+                if len(k6) < 2:
+                    continue
+                if k6 in title:
+                    hit = max(hit, 3.0)
+                elif k6 in hay:
+                    hit = max(hit, 1.5)
+            score += hit
+        if files:
+            score += 2.0 if accepts(t, files) else -4.0
+        # «из ворда в пдф»: формат источника и результата в названии
+        if "pdf" in " ".join(words) and "pdf" in title:
+            score += 0.5
+        out.append((score, t))
+    out.sort(key=lambda x: -x[0])
+    return out[:limit]
+
+
+def best(text: str, files: list[str] | None = None) -> tuple[float, Tool | None]:
+    r = rank(text, files, 1)
+    return (r[0][0], r[0][1]) if r and r[0][0] > 2.5 else (0.0, None)
+
+
+def guess_params(t: Tool, text: str) -> dict:
+    """Достаёт из текста то, что можно понять без ИИ: пароль, страницы, угол, формат, качество."""
+    low = text.lower()
+    keys = {p.key: p for p in t.params}
+    out: dict = {}
+    m = re.search(r"парол[ьемя]*\s*[:\-—]?\s*[«\"']?([^\s«»\"',;]+)", text, re.I)
+    if m:
+        # «поставь пароль» — новый пароль; «сними/открой с паролем» — пароль от файла
+        for k in (("new_password", "password") if "new_password" in keys else ("password", "pass", "pwd")):
+            if k in keys:
+                out[k] = m.group(1)
+                break
+    m = re.search(r"(?:страниц[аыу]?|стр\.?)\s*([\d][\d\s,\-–]*)", low)
+    if m and "pages" in keys:
+        out["pages"] = m.group(1).replace("–", "-").replace(" ", "").strip(",")
+    m = re.search(r"(90|180|270)\s*(?:°|град)", low)
+    if m and "angle" in keys:
+        out["angle"] = int(m.group(1))
+    for k, p in keys.items():
+        if p.kind == "choice" and p.choices:
+            for c in p.choices:
+                c_low = c.lower()
+                if len(c_low) >= 3 and re.search(r"(?<![a-zа-яё])" + re.escape(c_low) + r"(?![a-zа-яё])", low):
+                    out.setdefault(k, c)
+    if "text" in keys and t.group == "pdf":
+        m = re.search(r"[«\"]([^»\"]{1,60})[»\"]", text)
+        if m:
+            out["text"] = m.group(1)
+    return out
+
+
+def shortlist_catalog(text: str, files: list[str], limit: int = 12) -> list[Tool]:
+    """Инструменты для ИИ на компьютере: самые подходящие плюс «ИИ: сделать с текстом»."""
+    tools = [t for _, t in rank(text, files, limit)]
+    for must in ("ai_text", "word_editor", "sheet_editor"):
+        t = TOOLS.get(must)
+        if t and t not in tools:
+            tools.append(t)
+    return tools

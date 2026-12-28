@@ -181,10 +181,14 @@ class Worker(QThread):
     done = Signal(object)
     failed = Signal(str)
 
+    _alive: set = set()     # держим потоки, пока не закончатся (окно могут закрыть раньше)
+
     def __init__(self, fn: Callable[..., Any], *args, **kwargs):
         super().__init__()
         self.fn, self.args, self.kwargs = fn, args, kwargs
         self.cancel_event = threading.Event()
+        Worker._alive.add(self)
+        self.finished.connect(lambda: Worker._alive.discard(self))
 
     def run(self):
         try:
@@ -607,7 +611,14 @@ class ToolWindow(QMainWindow):
     # ----- ИИ
     def ask_ai(self, text: str):
         if not ai.is_configured():
-            self.aibar.say("ИИ ещё не настроен: нажми ⚙ Настройки в главном окне и вставь ключ.")
+            from . import router
+            params = router.guess_params(self.tool, text)
+            if params:
+                self.form.set_values(coerce_params(self.tool, {**self.form.values(), **params}))
+                self.aibar.say("ИИ не настроен, но я понял часть просьбы и выставил: "
+                               + ", ".join(f"{k} = {v}" for k, v in params.items()))
+            else:
+                self.aibar.say("ИИ не настроен: нажми ⚙ Настройки в главном окне и выбери «Встроенный ИИ».")
             return
         self.aibar.busy(True)
         files, current = self.files.paths(), self.form.values()
@@ -723,7 +734,7 @@ class ChatWindow(QMainWindow):
         if not q:
             return
         if not ai.is_configured():
-            info(self, "ИИ ещё не настроен: открой ⚙ Настройки в главном окне и вставь ключ.")
+            info(self, "ИИ не настроен: открой ⚙ Настройки в главном окне и выбери «Встроенный ИИ».")
             return
         self.edit.clear()
         self._append("Ты", q)
@@ -883,7 +894,7 @@ class SettingsDialog(QDialog):
         self.prov = QComboBox()
         for p in ai.PROVIDERS.values():
             self.prov.addItem(p.title, p.pid)
-        self.prov.setCurrentIndex(max(0, self.prov.findData(get_setting("ai_provider", "gemini"))))
+        self.prov.setCurrentIndex(max(0, self.prov.findData(ai.current_pid())))
         form.addRow("ИИ:", self.prov)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
@@ -895,9 +906,9 @@ class SettingsDialog(QDialog):
         self.model = QComboBox()
         self.model.setEditable(True)
         mrow.addWidget(self.model, 1)
-        b = QPushButton("Загрузить список")
-        b.clicked.connect(self.load_models)
-        mrow.addWidget(b)
+        self.load_btn = QPushButton("Загрузить список")
+        self.load_btn.clicked.connect(self.load_models)
+        mrow.addWidget(self.load_btn)
         form.addRow("Модель:", mrow)
         self.base = QLineEdit()
         form.addRow("Адрес сервера:", self.base)
@@ -912,6 +923,11 @@ class SettingsDialog(QDialog):
         self.autorun = QCheckBox("ИИ сразу запускает инструмент после настройки")
         self.autorun.setChecked(get_setting("ai_autorun", True))
         form.addRow("", self.autorun)
+        self.fallback = QCheckBox("Если облачный ИИ недоступен — сразу отвечает встроенный")
+        self.fallback.setChecked(get_setting("ai_fallback_builtin", True))
+        from . import localai
+        self.fallback.setVisible(localai.has_bundled())
+        form.addRow("", self.fallback)
 
         self.theme = QComboBox()
         self.theme.addItem("Тёмная", "dark")
@@ -985,6 +1001,18 @@ class SettingsDialog(QDialog):
         self.model.addItem(self._models.get(pid) or p.default_model)
         self.base.setText(self._bases.get(pid) or p.base_url)
         self.key_link.setText(f"<a href='{p.key_url}'>Где взять ключ или программу</a>" if p.key_url else "")
+        builtin = pid == "builtin"
+        for wdg in (self.key, self.model, self.base, self.load_btn):
+            wdg.setEnabled(not builtin)
+        if builtin:
+            from . import localai
+            self.key.setText("")
+            self.model.clear()
+            self.model.addItem(localai.bundled_model() or "не найден в папке программы")
+            self.base.setText("внутри программы")
+            where = localai.gpu_info()
+            self.key_link.setText("Работает на этом компьютере, без интернета и ключей."
+                                  + (f" Сейчас модель {where}." if where else ""))
 
     def load_models(self):
         self._stash()
@@ -1002,13 +1030,15 @@ class SettingsDialog(QDialog):
     def test_ai(self):
         self._stash()
         self._apply()
-        self.test_lbl.setText("Проверяю…")
-        QApplication.processEvents()
-        try:
-            ans = ai.chat([{"role": "user", "content": "Ответь одним словом: работает?"}], max_tokens=50)
-            self.test_lbl.setText("✔ ИИ отвечает: " + ans.strip()[:80])
-        except Exception as e:
-            self.test_lbl.setText("✖ " + str(e)[:300])
+        pid = self.prov.currentData()
+        self.test_lbl.setText("Проверяю… (встроенный ИИ при первом запуске загружается до минуты)"
+                              if pid == "builtin" else "Проверяю…")
+        w = Worker(lambda: ai.chat([{"role": "user", "content": "Ответь одним словом по-русски: работает?"}],
+                                   max_tokens=60, pid=pid, fallback=False))
+        w.done.connect(lambda ans: self.test_lbl.setText("✔ ИИ отвечает: " + str(ans).strip()[:80]))
+        w.failed.connect(lambda m: self.test_lbl.setText("✖ " + m[:300]))
+        self._test_w = w
+        w.start()
 
     def _apply(self):
         set_setting("ai_provider", self.prov.currentData())
@@ -1020,6 +1050,7 @@ class SettingsDialog(QDialog):
         self._stash()
         self._apply()
         set_setting("ai_autorun", self.autorun.isChecked())
+        set_setting("ai_fallback_builtin", self.fallback.isChecked())
         set_setting("theme", self.theme.currentData())
         set_setting("office_engine", self.engine.currentData())
         set_setting("soffice_path", self.soffice.text().strip())
@@ -1246,8 +1277,9 @@ class MainWindow(QMainWindow):
         lay.addWidget(sub)
         stats = QHBoxLayout()
         stats.setSpacing(10)
+        from . import localai
         for s in (f"⚡ {len(TOOLS)} функций готово", "✨ ИИ в каждом окне", "🔒 Файлы не покидают компьютер",
-                  "📴 Без интернета всё, кроме ИИ"):
+                  "📴 Работает без интернета, ИИ тоже" if localai.has_bundled() else "📴 Без интернета всё, кроме ИИ"):
             l = QLabel(s)
             l.setObjectName("statPill")
             stats.addWidget(l)
@@ -1343,8 +1375,10 @@ class MainWindow(QMainWindow):
         if files:
             self.ai_files.add_paths(files)
         if not ai.is_configured():
-            self.aibar.say("ИИ ещё не подключён: нажми ⚙ Настройки и вставь бесплатный ключ Gemini. "
-                           "Остальные функции уже работают.")
+            self.aibar.say("ИИ не подключён: нажми ⚙ Настройки. Функции и так работают, а просьбы я всё равно "
+                           "попробую понять сам и открою нужное окно.")
+        else:
+            self.aibar.say(f"Работает: {ai.provider_title()}. Перетащи файл и напиши, что сделать.")
 
     # ----- плитки
     def _make_tile(self, t: Tool, big: bool = False, delay: float = 0.0, desc: str = ""):
@@ -1499,37 +1533,71 @@ class MainWindow(QMainWindow):
 
     # ----- главный ИИ
     def ai_global(self, text: str):
+        files = self.ai_files.paths()
         if not ai.is_configured():
-            self.aibar.say("ИИ ещё не подключён: нажми ⚙ Настройки и вставь ключ.")
+            from . import router
+            score, t = router.best(text, files)
+            if t is None:
+                self.aibar.say("Не понял, какая функция нужна. Скажи иначе или выбери плитку ниже.")
+                return
+            self._global_done({"steps": [{"tool": t.tid, "params": router.guess_params(t, text), "files": "input"}],
+                               "say": f"Открываю «{t.title}». ИИ не подключён, поэтому проверь настройки и нажми "
+                                      f"«Запустить»."}, files, text, autorun=False)
             return
         self.aibar.busy(True)
-        files = self.ai_files.paths()
+        self.aibar.say("✨ ИИ думает, какая функция нужна…")
         unbuilt = ", ".join(f"{g.title} (этап {g.stage})" for g in GROUPS
                             if not any(t.group == g.gid for t in TOOLS.values()) and g.stage > 1)
         w = Worker(ai.plan_chain, files, text, unbuilt)
-        w.done.connect(lambda res: self._global_done(res, files))
+        w.done.connect(lambda res: self._global_done(res, files, text))
         w.failed.connect(lambda m: (self.aibar.busy(False), self.aibar.say("✖ " + m.split("\n\n")[0])))
         self._ai_w = w
         w.start()
 
-    def _global_done(self, res: dict, files: list[str]):
+    def _global_done(self, res: dict, files: list[str], text: str = "", autorun: bool = True):
+        """ИИ выбрал функцию: открываем её окно, выставляем настройки и запускаем — всё на глазах у пользователя."""
         self.aibar.busy(False)
-        if res.get("answer"):
+        if res.get("answer") and not res.get("steps"):
             self.aibar.say(str(res["answer"]))
             return
         steps = [s for s in res.get("steps", []) if s.get("tool") in TOOLS]
         if not steps:
             self.aibar.say("ИИ не понял, какой инструмент нужен. Попробуй сказать иначе или выбери плитку.")
             return
-        first = TOOLS[steps[0]["tool"]]
-        if len(steps) == 1 and first.factory is not None:
-            self.aibar.say("✔ " + str(res.get("say", "")))
-            self.open_tool(first.tid, files)
+        say = str(res.get("say", "") or "")
+        if len(steps) > 1:
+            self.aibar.say("✔ " + say)
+            w = ChainWindow({**res, "steps": steps}, files, self)
+            w.show()
+            self.windows.append(w)
             return
-        self.aibar.say("✔ " + str(res.get("say", "")))
-        w = ChainWindow(res, files, self)
-        w.show()
-        self.windows.append(w)
+        st = steps[0]
+        t = TOOLS[st["tool"]]
+        win = self.open_tool(t.tid, files)
+        if win is None:
+            return
+        self.aibar.say(f"✔ {say or 'Открыл «' + t.title + '»'}")
+        if isinstance(win, ToolWindow):
+            params = coerce_params(t, {**win.form.values(), **(st.get("params") or {})})
+            win.form.set_values(params)
+            win.aibar.edit.setText(text)
+            win.aibar.say("✨ " + (say or "ИИ выставил настройки"))
+            win.raise_()
+            win.activateWindow()
+            ready = (not t.needs_files or win.files.paths())
+            if autorun and ready and get_setting("ai_autorun", True):
+                QTimer.singleShot(450, win.run_tool)    # пауза, чтобы было видно выставленные настройки
+            elif not ready:
+                win.aibar.say("Добавь файлы, и я сразу сделаю: «" + text + "»")
+            return
+        # редакторы (Word, Excel, PDF, презентации, шаблоны): просьбу получает их ИИ-панель
+        panel = getattr(win, "ai", None)
+        if text and panel is not None and hasattr(panel, "run") and ai.is_configured():
+            try:
+                panel.edit.setPlainText(text)
+            except Exception:
+                pass
+            QTimer.singleShot(600, lambda: panel.run(text))
 
 
 # ============================================================== плагины
@@ -1555,7 +1623,7 @@ def load_plugins() -> list[str]:
 def selftest() -> int:
     """Проверка собранной программы: все модули на месте и базовые операции работают."""
     import tempfile
-    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
     from .core import RunContext
     import pymupdf
     from docx import Document
@@ -1584,14 +1652,79 @@ def selftest() -> int:
         fill_docx(str(d / "tpl.docx"), str(d / "out.docx"), {"ФИО": "Иванов"})
         from .editors.slides import SlideData, build_pptx
         build_pptx([SlideData("A", "b\nc")], "Синяя", str(d / "s.pptx"))
+        # этап 3: распознавание (встроенные языковые файлы), QR, штрихкод, печать
+        from PIL import Image, ImageDraw, ImageFont
+        from .core import find_font_file
+        im = Image.new("RGB", (1400, 300), "white")
+        fnt = ImageFont.truetype(find_font_file(), 56)
+        ImageDraw.Draw(im).text((40, 100), "Договор поставки 2026", fill="black", font=fnt)
+        im.save(d / "scan.png")
+        t = TOOLS["ocr"]
+        outs = t.run(RunContext([str(d / "scan.png")], coerce_params(t, {"output": "TXT"}), log=lambda m: None))
+        txt = Path(outs[0]).read_text("utf-8")
+        assert "оговор" in txt, "OCR: " + txt[:80]
+        for kind, text in (("QR-код", "https://example.com/тест"), ("Штрихкод EAN-13", "460123456789"),
+                           ("Штрихкод Code128", "AB-12")):
+            t = TOOLS["qr_make"]
+            outs = t.run(RunContext([], coerce_params(t, {"code": kind, "text": text}), outdir=str(d), log=lambda m: None))
+            t2 = TOOLS["qr_read"]
+            r = t2.run(RunContext(outs[:1], {}, outdir=str(d), log=lambda m: None))
+            assert r and text[:5] in Path(r[0]).read_text("utf-8"), "read " + kind
+        t = TOOLS["stamp_pages"]
+        outs = t.run(RunContext([str(d / "t.pdf")], coerce_params(t, {"what": "Печать", "stamp_round": "ООО ТЕСТ"}),
+                                log=lambda m: None))
+        assert outs and Path(outs[0]).exists()
+        from . import router
+        assert router.best("сожми пдф", ["a.pdf"])[1].tid == "pdf_compress"
     return 0
+
+
+def aitest() -> int:
+    """Проверка встроенного ИИ в собранной программе: запуск, ответ по-русски, выбор функций по просьбам."""
+    import time as _t
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
+    from . import localai
+    rep = []
+    ok = 0
+    try:
+        t0 = _t.time()
+        localai.ensure_running(300)
+        rep.append(f"движок запущен за {_t.time() - t0:.0f} с, модель {localai.bundled_model()}")
+        t0 = _t.time()
+        ans = ai.chat([{"role": "user", "content": "Ответь одним коротким предложением по-русски: как тебя зовут?"}],
+                      pid="builtin", max_tokens=60)
+        rep.append(f"ответ за {_t.time() - t0:.0f} с: {ans.strip()[:120]}")
+        cases = [("сожми этот файл посильнее", ["отчёт.pdf"], ["pdf_compress"]),
+                 ("переведи в пдф", ["договор.docx"], ["office_to_pdf"]),
+                 ("склей их в один и поставь пароль 2580", ["1.pdf", "2.pdf"], ["pdf_merge", "pdf_protect"]),
+                 ("перескажи кратко, о чём документ", ["договор.docx"], ["ai_text"]),
+                 ("распознай текст на фото", ["скан.jpg"], ["ocr"])]
+        for req, files, want in cases:
+            t0 = _t.time()
+            try:
+                plan = ai.plan_chain(files, req, "")
+                got = [s["tool"] for s in plan.get("steps", [])]
+                good = got == want
+                ok += good
+                rep.append(f"{'✔' if good else '✖'} «{req}» → {got} {[s.get('params') for s in plan.get('steps', [])]} "
+                           f"({_t.time() - t0:.0f} с)")
+            except Exception as e:
+                rep.append(f"✖ «{req}» → ошибка {e}")
+    except Exception:
+        rep.append(traceback.format_exc())
+    finally:
+        localai.stop()
+    rep.append(f"ИТОГ: {ok} из 5")
+    text = "\n".join(rep)
+    (Path.home() / "officestudio_aitest.txt").write_text(text, "utf-8")
+    return 0 if ok >= 4 else 5
 
 
 def uitest(shots_dir: str | None) -> int:
     """Открывает главное окно и каждое окно программы, жмёт основные кнопки и закрывает. Для проверки сборки."""
     import tempfile
     import time as _t
-    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
     errors: list[str] = []
     sys.excepthook = lambda et, ev, tb: errors.append("".join(traceback.format_exception(et, ev, tb)))
     app = QApplication.instance() or QApplication(sys.argv)
@@ -1674,13 +1807,15 @@ def main(argv: list[str]) -> int:
     if "--uitest" in argv:
         i = argv.index("--uitest")
         return uitest(argv[i + 1] if len(argv) > i + 1 else None)
+    if "--aitest" in argv:
+        return aitest()
     if "--selftest" in argv:
         try:
             return selftest()
         except Exception:
             (Path.home() / "officestudio_selftest_error.txt").write_text(traceback.format_exc(), "utf-8")
             return 3
-    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401  (регистрация инструментов)
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401  (регистрация инструментов)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)
@@ -1692,4 +1827,8 @@ def main(argv: list[str]) -> int:
     files = [a for a in argv[1:] if Path(a).exists()]
     win = MainWindow(files)
     win.show()
+    from . import localai
+    if ai.current_pid() == "builtin" and localai.has_bundled():
+        QTimer.singleShot(1500, localai.warmup)      # модель грузится в фоне, пока человек смотрит на экран
+    app.aboutToQuit.connect(localai.stop)
     return app.exec()
