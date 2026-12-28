@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import threading
 import traceback
 from pathlib import Path
@@ -25,53 +26,133 @@ from .core import (
 # ============================================================== темы
 
 DARK = """
-* { font-family: 'Segoe UI', 'Arial'; font-size: 10.5pt; }
-QWidget { background: #1d1f25; color: #e7e8ec; }
-QMainWindow, QDialog { background: #1d1f25; }
-QLineEdit, QPlainTextEdit, QTextBrowser, QListWidget, QComboBox, QSpinBox {
-  background: #262931; border: 1px solid #383c47; border-radius: 8px; padding: 6px; selection-background-color: #4f7cff; }
-QLineEdit:focus, QPlainTextEdit:focus { border: 1px solid #5b8cff; }
-QPushButton { background: #2f333d; border: 1px solid #3d4250; border-radius: 8px; padding: 7px 14px; }
-QPushButton:hover { background: #383d49; }
-QPushButton#primary { background: #4f7cff; border: none; color: white; font-weight: 600; }
-QPushButton#primary:hover { background: #6a90ff; }
-QPushButton#primary:disabled { background: #3a4466; color: #aab; }
-QToolButton#tile { background: #262931; border: 1px solid #343845; border-radius: 14px; padding: 10px; color: #e7e8ec; }
-QToolButton#tile:hover { background: #2e3240; border: 1px solid #5b8cff; }
-QToolButton#tileSoon { background: #22242b; border: 1px dashed #3b3f4b; border-radius: 14px; padding: 10px; color: #8a8f9c; }
-QListWidget#groups { border: none; background: #191b20; font-size: 10.5pt; }
-QListWidget#groups::item { padding: 7px 8px; border-radius: 8px; }
-QListWidget#groups::item:selected { background: #2f3a5c; color: white; }
-QFrame#aibox { background: #232737; border: 1px solid #3a4470; border-radius: 12px; }
-QLabel#muted { color: #9aa0ad; }
-QLabel#h1 { font-size: 17pt; font-weight: 600; }
-QLabel#h2 { font-size: 13pt; font-weight: 600; }
-QProgressBar { border: 1px solid #383c47; border-radius: 6px; text-align: center; height: 16px; }
-QProgressBar::chunk { background: #4f7cff; border-radius: 6px; }
-QScrollArea { border: none; }
+* { font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Arial'; font-size: 10.5pt; }
+QWidget { color: #e6e8f2; background: transparent; }
+QMainWindow, QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0b1020, stop:0.55 #111633, stop:1 #1a1030); }
+QToolTip { background: #1e2240; color: #e6e8f2; border: 1px solid #3b4270; border-radius: 6px; padding: 6px; }
+QLineEdit, QPlainTextEdit, QTextBrowser, QListWidget, QComboBox, QSpinBox, QDoubleSpinBox {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 7px 10px;
+  selection-background-color: #6366f1; selection-color: white; }
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus { border: 1px solid #818cf8; background: rgba(255,255,255,0.09); }
+QComboBox QAbstractItemView { background: #171b36; border: 1px solid #3b4270; selection-background-color: #4f46e5; }
+QComboBox::drop-down { border: none; width: 22px; }
+QPushButton { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.13); border-radius: 12px;
+  padding: 8px 16px; font-weight: 600; }
+QPushButton:hover { background: rgba(255,255,255,0.13); border: 1px solid rgba(165,180,252,0.6); }
+QPushButton:pressed { background: rgba(99,102,241,0.35); }
+QPushButton:disabled { color: #6b7194; }
+QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #a855f7); border: none; color: white; }
+QPushButton#primary:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c83ff, stop:1 #c084fc); }
+QPushButton#primary:disabled { background: #3a3f6b; color: #aab; }
+QPushButton#ghost { background: transparent; border: 1px solid transparent; }
+QPushButton#ghost:hover { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); }
+QPushButton#chip { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px;
+  padding: 6px 14px; font-weight: 500; }
+QPushButton#chip:hover { border: 1px solid #818cf8; }
+QPushButton#chip:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #a855f7); border: none; color: white; }
+QPushButton#recentChip { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 6px 12px; font-weight: 500; }
+QFrame#nav { background: rgba(10,14,32,0.72); border-bottom: 1px solid rgba(255,255,255,0.08); }
+QLabel#logo { font-size: 15pt; font-weight: 800; color: #c7d2fe; }
+QLabel#pill, QLabel#statPill { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px; padding: 4px 12px; color: #c7d2fe; }
+QLineEdit#searchPill { border-radius: 18px; padding: 8px 16px; background: rgba(255,255,255,0.07); }
+QLabel#heroSub { font-size: 13pt; color: #aeb5d6; }
+QLabel#section { font-size: 17pt; font-weight: 800; color: #eef0ff; padding-top: 10px; }
+QListWidget#dropZone { border: 1.5px dashed rgba(165,180,252,0.45); background: rgba(99,102,241,0.07); }
+QFrame#aibox { background: rgba(99,102,241,0.12); border: 1px solid rgba(129,140,248,0.45); border-radius: 16px; }
+QFrame#aiboxClear { background: transparent; border: none; }
+QFrame#palette { background: rgba(17,21,44,0.97); border: 1px solid #4f46e5; border-radius: 18px; }
+QLineEdit#paletteEdit { font-size: 14pt; padding: 12px 14px; border-radius: 14px; }
+QListWidget#paletteList { border: none; background: transparent; font-size: 11.5pt; }
+QListWidget#paletteList::item { padding: 9px 10px; border-radius: 10px; }
+QListWidget#paletteList::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4f46e5, stop:1 #7c3aed); color: white; }
+QListWidget::item:selected { background: rgba(99,102,241,0.45); color: white; border-radius: 6px; }
+QLabel#muted { color: #9aa3c7; }
+QLabel#h1 { font-size: 19pt; font-weight: 800; }
+QLabel#h2 { font-size: 13pt; font-weight: 700; color: #dfe3ff; }
+QProgressBar { border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; text-align: center; height: 16px; background: rgba(255,255,255,0.05); }
+QProgressBar::chunk { border-radius: 8px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #ec4899); }
+QScrollArea { border: none; background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 5px; min-height: 40px; }
+QScrollBar::handle:vertical:hover { background: rgba(165,180,252,0.6); }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:horizontal { background: rgba(255,255,255,0.18); border-radius: 5px; min-width: 40px; }
+QToolBar { background: rgba(10,14,32,0.6); border: none; border-bottom: 1px solid rgba(255,255,255,0.08); spacing: 4px; padding: 4px; }
+QToolButton { background: transparent; border-radius: 8px; padding: 5px 8px; }
+QToolButton:hover { background: rgba(255,255,255,0.1); }
+QToolButton:checked { background: rgba(99,102,241,0.5); }
+QStatusBar { background: rgba(10,14,32,0.6); color: #aeb5d6; }
+QTabBar::tab { background: rgba(255,255,255,0.06); padding: 6px 14px; border-top-left-radius: 8px; border-top-right-radius: 8px; margin-right: 2px; }
+QTabBar::tab:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #a855f7); color: white; }
+QSplitter::handle { background: rgba(255,255,255,0.06); }
+QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); }
+QCheckBox::indicator:checked { background: #6366f1; border: 1px solid #818cf8; }
+QMenu { background: #171b36; border: 1px solid #3b4270; } QMenu::item:selected { background: #4f46e5; }
 """
 
 LIGHT = """
-* { font-family: 'Segoe UI', 'Arial'; font-size: 10.5pt; }
-QWidget { background: #f5f6fa; color: #1d2030; }
-QLineEdit, QPlainTextEdit, QTextBrowser, QListWidget, QComboBox, QSpinBox {
-  background: #ffffff; border: 1px solid #cfd3de; border-radius: 8px; padding: 6px; selection-background-color: #4f7cff; selection-color: white; }
-QPushButton { background: #ffffff; border: 1px solid #cfd3de; border-radius: 8px; padding: 7px 14px; }
-QPushButton:hover { background: #eef1f8; }
-QPushButton#primary { background: #3d6bff; border: none; color: white; font-weight: 600; }
-QToolButton#tile { background: #ffffff; border: 1px solid #dde1ea; border-radius: 14px; padding: 10px; }
-QToolButton#tile:hover { border: 1px solid #3d6bff; background: #f0f4ff; }
-QToolButton#tileSoon { background: #eef0f5; border: 1px dashed #c9cdd8; border-radius: 14px; padding: 10px; color: #8a8f9c; }
-QListWidget#groups { border: none; background: #eceef4; }
-QListWidget#groups::item { padding: 7px 8px; border-radius: 8px; }
-QListWidget#groups::item:selected { background: #d6e0ff; color: #10183a; }
-QFrame#aibox { background: #eaf0ff; border: 1px solid #b9c9ff; border-radius: 12px; }
-QLabel#muted { color: #6b7080; }
-QLabel#h1 { font-size: 17pt; font-weight: 600; }
-QLabel#h2 { font-size: 13pt; font-weight: 600; }
-QProgressBar { border: 1px solid #cfd3de; border-radius: 6px; text-align: center; height: 16px; }
-QProgressBar::chunk { background: #3d6bff; border-radius: 6px; }
-QScrollArea { border: none; }
+* { font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Arial'; font-size: 10.5pt; }
+QWidget { color: #1e2238; background: transparent; }
+QMainWindow, QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #f5f7ff, stop:0.6 #eef1fb, stop:1 #fbf0fa); }
+QToolTip { background: #ffffff; color: #1e2238; border: 1px solid #c7d2fe; border-radius: 6px; padding: 6px; }
+QLineEdit, QPlainTextEdit, QTextBrowser, QListWidget, QComboBox, QSpinBox, QDoubleSpinBox {
+  background: rgba(255,255,255,0.85); border: 1px solid #d6dbee; border-radius: 12px; padding: 7px 10px;
+  selection-background-color: #6366f1; selection-color: white; }
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus { border: 1px solid #6366f1; background: white; }
+QComboBox QAbstractItemView { background: white; border: 1px solid #c7d2fe; selection-background-color: #6366f1; selection-color: white; }
+QComboBox::drop-down { border: none; width: 22px; }
+QPushButton { background: rgba(255,255,255,0.9); border: 1px solid #d6dbee; border-radius: 12px; padding: 8px 16px; font-weight: 600; }
+QPushButton:hover { background: #eef0ff; border: 1px solid #a5b4fc; }
+QPushButton:pressed { background: #e0e7ff; }
+QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4f46e5, stop:1 #9333ea); border: none; color: white; }
+QPushButton#primary:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #a855f7); }
+QPushButton#primary:disabled { background: #c7cbe0; color: white; }
+QPushButton#ghost { background: transparent; border: 1px solid transparent; }
+QPushButton#ghost:hover { background: rgba(99,102,241,0.08); border: 1px solid #c7d2fe; }
+QPushButton#chip { background: rgba(255,255,255,0.8); border: 1px solid #dde2f2; border-radius: 16px; padding: 6px 14px; font-weight: 500; }
+QPushButton#chip:hover { border: 1px solid #6366f1; }
+QPushButton#chip:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4f46e5, stop:1 #9333ea); border: none; color: white; }
+QPushButton#recentChip { background: white; border-radius: 14px; padding: 6px 12px; font-weight: 500; }
+QFrame#nav { background: rgba(255,255,255,0.78); border-bottom: 1px solid #e2e6f3; }
+QLabel#logo { font-size: 15pt; font-weight: 800; color: #3730a3; }
+QLabel#pill, QLabel#statPill { background: white; border: 1px solid #e0e4f2; border-radius: 12px; padding: 4px 12px; color: #4338ca; }
+QLineEdit#searchPill { border-radius: 18px; padding: 8px 16px; }
+QLabel#heroSub { font-size: 13pt; color: #535a7a; }
+QLabel#section { font-size: 17pt; font-weight: 800; color: #1e1b4b; padding-top: 10px; }
+QListWidget#dropZone { border: 1.5px dashed #a5b4fc; background: rgba(99,102,241,0.05); }
+QFrame#aibox { background: #eef0ff; border: 1px solid #c7d2fe; border-radius: 16px; }
+QFrame#aiboxClear { background: transparent; border: none; }
+QFrame#palette { background: rgba(255,255,255,0.98); border: 1px solid #6366f1; border-radius: 18px; }
+QLineEdit#paletteEdit { font-size: 14pt; padding: 12px 14px; border-radius: 14px; }
+QListWidget#paletteList { border: none; background: transparent; font-size: 11.5pt; }
+QListWidget#paletteList::item { padding: 9px 10px; border-radius: 10px; }
+QListWidget#paletteList::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4f46e5, stop:1 #9333ea); color: white; }
+QListWidget::item:selected { background: #6366f1; color: white; border-radius: 6px; }
+QLabel#muted { color: #6b7193; }
+QLabel#h1 { font-size: 19pt; font-weight: 800; }
+QLabel#h2 { font-size: 13pt; font-weight: 700; color: #312e81; }
+QProgressBar { border: 1px solid #d6dbee; border-radius: 8px; text-align: center; height: 16px; background: white; }
+QProgressBar::chunk { border-radius: 8px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6366f1, stop:1 #ec4899); }
+QScrollArea { border: none; background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical { background: rgba(30,34,56,0.2); border-radius: 5px; min-height: 40px; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:horizontal { background: rgba(30,34,56,0.2); border-radius: 5px; min-width: 40px; }
+QToolBar { background: rgba(255,255,255,0.8); border: none; border-bottom: 1px solid #e2e6f3; spacing: 4px; padding: 4px; }
+QToolButton { background: transparent; border-radius: 8px; padding: 5px 8px; }
+QToolButton:hover { background: #eef0ff; }
+QToolButton:checked { background: #c7d2fe; }
+QStatusBar { background: rgba(255,255,255,0.8); color: #535a7a; }
+QTabBar::tab { background: white; padding: 6px 14px; border-top-left-radius: 8px; border-top-right-radius: 8px; margin-right: 2px; }
+QTabBar::tab:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4f46e5, stop:1 #9333ea); color: white; }
+QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1px solid #b9c0dd; background: white; }
+QCheckBox::indicator:checked { background: #6366f1; border: 1px solid #4f46e5; }
+QMenu { background: white; border: 1px solid #c7d2fe; } QMenu::item:selected { background: #6366f1; color: white; }
 """
 
 
@@ -336,13 +417,20 @@ class ToolWindow(QMainWindow):
         lay = QVBoxLayout(root)
         lay.setContentsMargins(18, 14, 18, 14)
         lay.setSpacing(10)
-        h = QLabel(f"{tool.emoji}  {tool.title}")
+        from .fx import AnimIcon, tile_colors
+        head = QHBoxLayout()
+        idx = list(TOOLS).index(tool.tid) if tool.tid in TOOLS else 0
+        head.addWidget(AnimIcon(tool.tid, tool.group, tool.emoji, 72, colors=tile_colors(idx)))
+        hcol = QVBoxLayout()
+        h = QLabel(tool.title)
         h.setObjectName("h1")
-        lay.addWidget(h)
+        hcol.addWidget(h)
         d = QLabel(tool.desc)
         d.setObjectName("muted")
         d.setWordWrap(True)
-        lay.addWidget(d)
+        hcol.addWidget(d)
+        head.addLayout(hcol, 1)
+        lay.addLayout(head)
 
         self.aibar = AIBar("Напиши, что сделать, например: «склей в один, страницы 1-3, поставь пароль 1234»")
         self.aibar.submitted.connect(self.ask_ai)
@@ -501,6 +589,8 @@ class ToolWindow(QMainWindow):
             self.log("✔ Готово.")
         if self.main:
             self.main.refresh_recent()
+            if outs:
+                self.main.toast(f"✔ {self.tool.title}: готово, файлов {len(outs)}")
 
     def on_fail(self, msg: str):
         self.run_btn.setEnabled(True)
@@ -940,224 +1030,423 @@ class SettingsDialog(QDialog):
         self.accept()
 
 
-# ============================================================== плитка
+# ============================================================== раскладка «поток» (плитки переносятся как на сайте)
 
-class Tile(QToolButton):
-    def __init__(self, emoji: str, title: str, sub: str = "", soon: bool = False):
-        super().__init__()
-        self.setObjectName("tileSoon" if soon else "tile")
-        self.setFixedSize(210, 108)
-        self.setCursor(Qt.PointingHandCursor)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(10, 10, 10, 8)
-        lay.setSpacing(4)
-        e = QLabel(emoji)
-        e.setAlignment(Qt.AlignCenter)
-        e.setStyleSheet("font-size: 22pt; background: transparent; border: none;")
-        e.setAttribute(Qt.WA_TransparentForMouseEvents)
-        t = QLabel(title + (f"<br><span style='font-size:9pt'>{sub}</span>" if sub else ""))
-        t.setAlignment(Qt.AlignCenter)
-        t.setWordWrap(True)
-        t.setStyleSheet("background: transparent; border: none;" + ("color:#8a8f9c;" if soon else ""))
-        t.setAttribute(Qt.WA_TransparentForMouseEvents)
-        lay.addWidget(e)
-        lay.addWidget(t, 1)
+from PySide6.QtWidgets import QLayout
+from PySide6.QtCore import QPoint, QRect, QSize
 
 
-# ============================================================== главное окно
+class FlowLayout(QLayout):
+    def __init__(self, parent=None, spacing: int = 14):
+        super().__init__(parent)
+        self.items = []
+        self.setSpacing(spacing)
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self.items.append(item)
+
+    def count(self):
+        return len(self.items)
+
+    def itemAt(self, i):
+        return self.items[i] if 0 <= i < len(self.items) else None
+
+    def takeAt(self, i):
+        return self.items.pop(i) if 0 <= i < len(self.items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return self._do(QRect(0, 0, w, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do(rect, False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        s = QSize()
+        for it in self.items:
+            s = s.expandedTo(it.minimumSize())
+        return s
+
+    def _do(self, rect, test):
+        x, y, line_h = rect.x(), rect.y(), 0
+        sp = self.spacing()
+        for it in self.items:
+            hint = it.sizeHint()
+            nx = x + hint.width() + sp
+            if nx - sp > rect.right() + 1 and line_h > 0:
+                x, y = rect.x(), y + line_h + sp
+                nx = x + hint.width() + sp
+                line_h = 0
+            if not test:
+                it.setGeometry(QRect(QPoint(x, y), hint))
+            x = nx
+            line_h = max(line_h, hint.height())
+        return y + line_h - rect.y()
+
+
+def clear_layout(lay):
+    while lay.count():
+        it = lay.takeAt(0)
+        w = it.widget()
+        if w is not None:
+            w.setParent(None)
+            w.deleteLater()
+
+
+# ============================================================== палитра команд (Ctrl+K)
+
+class CommandPalette(QDialog):
+    def __init__(self, main: "MainWindow"):
+        super().__init__(main, Qt.FramelessWindowHint | Qt.Dialog)
+        self.main = main
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.resize(640, 460)
+        box = QFrame(self)
+        box.setObjectName("palette")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(box)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(14, 14, 14, 14)
+        self.edit = QLineEdit()
+        self.edit.setObjectName("paletteEdit")
+        self.edit.setPlaceholderText("Найди функцию или напиши просьбу для ИИ…   (Esc — закрыть)")
+        self.edit.textChanged.connect(self.fill)
+        self.edit.returnPressed.connect(self.go)
+        lay.addWidget(self.edit)
+        self.lst = QListWidget()
+        self.lst.setObjectName("paletteList")
+        self.lst.itemActivated.connect(lambda it: self.go())
+        lay.addWidget(self.lst, 1)
+        hint = QLabel("↑↓ выбрать · Enter открыть · пиши обычными словами — ИИ поймёт")
+        hint.setObjectName("muted")
+        lay.addWidget(hint)
+        self.edit.installEventFilter(self)
+        self.fill("")
+        g = main.geometry()
+        self.move(g.center().x() - self.width() // 2, g.top() + 110)
+
+    def eventFilter(self, obj, e):
+        from PySide6.QtCore import QEvent
+        if obj is self.edit and e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Down, Qt.Key_Up):
+            r = self.lst.currentRow() + (1 if e.key() == Qt.Key_Down else -1)
+            self.lst.setCurrentRow(max(0, min(self.lst.count() - 1, r)))
+            return True
+        return super().eventFilter(obj, e)
+
+    def fill(self, text: str):
+        self.lst.clear()
+        q = text.strip()
+        if q:
+            it = QListWidgetItem(f"✨  Спросить ИИ: «{q}»")
+            it.setData(Qt.UserRole, "__ai__")
+            self.lst.addItem(it)
+        for t in TOOLS.values():
+            if not q or self.main._matches(t, q):
+                it = QListWidgetItem(f"{t.emoji}  {t.title}    —  {GROUP_BY_ID[t.group].title if t.group in GROUP_BY_ID else ''}")
+                it.setData(Qt.UserRole, t.tid)
+                it.setToolTip(t.desc)
+                self.lst.addItem(it)
+        self.lst.setCurrentRow(1 if q and self.lst.count() > 1 and self.lst.count() < 5 else 0)
+
+    def go(self):
+        it = self.lst.currentItem()
+        if not it:
+            return
+        key = it.data(Qt.UserRole)
+        self.accept()
+        if key == "__ai__":
+            self.main.aibar.edit.setText(self.edit.text())
+            self.main.ai_global(self.edit.text())
+        else:
+            self.main.open_tool(key, self.main.ai_files.paths())
+
+
+# ============================================================== главное окно (как современный сайт)
+
+POPULAR = [("ai_text", "Напиши просьбу обычными словами — ИИ перескажет, переведёт, исправит или напишет документ."),
+           ("word_editor", "Свой Word: стили, таблицы, картинки, колонтитулы, PDF. ИИ пишет и правит текст прямо в документе."),
+           ("sheet_editor", "Свой Excel: формулы СУММ, ЕСЛИ, ВПР, диаграммы и сводные. ИИ сам считает и строит."),
+           ("office_to_pdf", "Word, Excel и PowerPoint в PDF пачкой за пару секунд.")]
+
 
 class MainWindow(QMainWindow):
     def __init__(self, files: list[str] | None = None):
         super().__init__()
+        from .fx import Aurora, GlowFrame, GradientTitle, tile_colors
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(1260, 820)
+        self.resize(1360, 880)
         self.windows: list[QWidget] = []
         self.current_group = "all"
+        self.tool_index = {tid: i for i, tid in enumerate(TOOLS)}
 
-        root = QWidget()
-        outer = QHBoxLayout(root)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        bg = Aurora()
+        self.setCentralWidget(bg)
+        root = QVBoxLayout(bg)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        # левая колонка — группы
-        self.groups = QListWidget()
-        self.groups.setObjectName("groups")
-        self.groups.setFixedWidth(300)
-        self.groups.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.groups.addItem(self._gitem("all", "🏠  Все функции"))
-        for g in GROUPS:
-            n = len([t for t in TOOLS.values() if t.group == g.gid])
-            suffix = "" if (n or g.stage == 1) else "  · скоро"
-            self.groups.addItem(self._gitem(g.gid, f"{g.emoji}  {g.num}. {g.title}{suffix}"))
-        self.groups.setCurrentRow(0)
-        self.groups.currentItemChanged.connect(lambda cur, prev: self.select_group(cur.data(Qt.UserRole) if cur else "all"))
-        outer.addWidget(self.groups)
-
-        # центр
-        center = QWidget()
-        lay = QVBoxLayout(center)
-        lay.setContentsMargins(22, 16, 22, 16)
-        lay.setSpacing(12)
-        top = QHBoxLayout()
-        title = QLabel(f"📎 {APP_NAME}")
-        title.setObjectName("h1")
-        top.addWidget(title)
-        top.addStretch(1)
+        # --- верхняя панель
+        nav = QFrame()
+        nav.setObjectName("nav")
+        nl = QHBoxLayout(nav)
+        nl.setContentsMargins(26, 12, 26, 12)
+        logo = QLabel(f"◆  {APP_NAME}")
+        logo.setObjectName("logo")
+        nl.addWidget(logo)
+        ver = QLabel(f"v{APP_VERSION}")
+        ver.setObjectName("pill")
+        nl.addWidget(ver)
+        nl.addStretch(1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("🔎 Поиск функции: «пдф в ворд», «сжать», «пароль»…")
-        self.search.setMinimumWidth(340)
+        self.search.setObjectName("searchPill")
+        self.search.setPlaceholderText("🔎  Поиск функции…        Ctrl+K")
+        self.search.setMinimumWidth(380)
         self.search.textChanged.connect(lambda: self.rebuild_tiles())
-        top.addWidget(self.search)
-        theme_btn = QPushButton("🌓")
-        theme_btn.setToolTip("Тёмная / светлая тема")
-        theme_btn.clicked.connect(self.toggle_theme)
-        top.addWidget(theme_btn)
-        set_btn = QPushButton("⚙ Настройки")
-        set_btn.clicked.connect(self.open_settings)
-        top.addWidget(set_btn)
-        lay.addLayout(top)
+        nl.addWidget(self.search)
+        nl.addStretch(1)
+        for text, tip, fn in (("⌘  Команды", "Палитра команд (Ctrl+K)", self.open_palette),
+                              ("🌓", "Тёмная / светлая тема", self.toggle_theme),
+                              ("⚙  Настройки", "Настройки и ключ ИИ", self.open_settings)):
+            b = QPushButton(text)
+            b.setObjectName("ghost")
+            b.setToolTip(tip)
+            b.clicked.connect(fn)
+            nl.addWidget(b)
+        root.addWidget(nav)
 
-        # главный ИИ
-        self.aibar = AIBar("Что сделать? Например: «эти сканы в один PDF, сожми и поставь пароль 2580» "
-                           "или «перескажи договор в 10 пунктов»")
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("page")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.viewport().setAutoFillBackground(False)
+        page = QWidget()
+        page.setObjectName("pageBody")
+        self.scroll.setWidget(page)
+        root.addWidget(self.scroll, 1)
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(48, 28, 48, 40)
+        lay.setSpacing(18)
+
+        # --- герой
+        lay.addWidget(GradientTitle("Всё для документов. С ИИ.", 46))
+        sub = QLabel("Word, Excel, PDF, презентации и конвертер в одной программе. "
+                     "Напиши, что сделать, — остальное программа сделает сама.")
+        sub.setObjectName("heroSub")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+        stats = QHBoxLayout()
+        stats.setSpacing(10)
+        for s in (f"⚡ {len(TOOLS)} функций готово", "✨ ИИ в каждом окне", "🔒 Файлы не покидают компьютер",
+                  "📴 Без интернета всё, кроме ИИ"):
+            l = QLabel(s)
+            l.setObjectName("statPill")
+            stats.addWidget(l)
+        stats.addStretch(1)
+        lay.addLayout(stats)
+
+        inner = QWidget()
+        inner.setObjectName("aiInner")
+        il = QVBoxLayout(inner)
+        il.setContentsMargins(16, 14, 16, 12)
+        self.aibar = AIBar("Что сделать? «эти сканы в один PDF, сожми и поставь пароль 2580» или «перескажи договор в 10 пунктов»")
+        self.aibar.setObjectName("aiboxClear")
         self.aibar.submitted.connect(self.ai_global)
-        lay.addWidget(self.aibar)
+        il.addWidget(self.aibar)
         frow = QHBoxLayout()
         self.ai_files = FileList()
-        self.ai_files.setMaximumHeight(90)
-        self.ai_files.setToolTip("Перетащи сюда файлы для ИИ или для плиток")
+        self.ai_files.setObjectName("dropZone")
+        self.ai_files.setMinimumHeight(56)
+        self.ai_files.setMaximumHeight(76)
+        self.ai_files.setToolTip("Перетащи сюда файлы: они попадут в функцию, которую откроешь, или к ИИ")
         frow.addWidget(self.ai_files, 1)
         fcol = QVBoxLayout()
-        b1 = QPushButton("➕ Файлы")
+        b1 = QPushButton("＋ Файлы")
         b1.clicked.connect(lambda: self.ai_files.add_paths(QFileDialog.getOpenFileNames(self, "Файлы")[0]))
         b2 = QPushButton("Очистить")
         b2.clicked.connect(self.ai_files.clear)
         fcol.addWidget(b1)
         fcol.addWidget(b2)
         frow.addLayout(fcol)
-        lay.addLayout(frow)
-        self.files_hint = QLabel("Перетащи файлы в окно: они попадут в выбранную плитку или к ИИ.")
-        self.files_hint.setObjectName("muted")
-        lay.addWidget(self.files_hint)
+        il.addLayout(frow)
+        dh = QLabel("⤓ Перетащи файлы в любое место окна")
+        dh.setObjectName("muted")
+        il.addWidget(dh)
+        lay.addWidget(GlowFrame(inner))
 
+        # --- популярное (бенто)
+        h = QLabel("Популярное")
+        h.setObjectName("section")
+        lay.addWidget(h)
+        bento_host = QWidget()
+        self.bento = FlowLayout(bento_host, 14)
+        self.big_tiles = []
+        for i, (tid, desc) in enumerate(POPULAR):
+            t = TOOLS.get(tid)
+            if not t:
+                continue
+            tile = self._make_tile(t, big=True, delay=0.05 * i, desc=desc)
+            self.bento.addWidget(tile)
+            self.big_tiles.append(tile)
+        lay.addWidget(bento_host)
+
+        # --- разделы
+        h2 = QLabel("Все функции")
+        h2.setObjectName("section")
+        lay.addWidget(h2)
+        chips_host = QWidget()
+        self.chips = FlowLayout(chips_host, 8)
+        self.chip_buttons: dict[str, QPushButton] = {}
+        for gid, text in [("all", "Все")] + [(g.gid, f"{g.emoji} {g.title}") for g in GROUPS]:
+            b = QPushButton(text)
+            b.setObjectName("chip")
+            b.setCheckable(True)
+            b.setChecked(gid == "all")
+            b.clicked.connect(lambda _=False, gg=gid: self.select_group(gg))
+            self.chips.addWidget(b)
+            self.chip_buttons[gid] = b
+        lay.addWidget(chips_host)
         self.group_title = QLabel("")
-        self.group_title.setObjectName("h2")
+        self.group_title.setObjectName("muted")
         lay.addWidget(self.group_title)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        lay.addWidget(self.scroll, 1)
-        outer.addWidget(center, 1)
+        tiles_host = QWidget()
+        self.grid = FlowLayout(tiles_host, 14)
+        lay.addWidget(tiles_host)
 
-        # правая колонка — недавние
-        right = QWidget()
-        right.setFixedWidth(280)
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(10, 16, 14, 16)
-        t1 = QLabel("🕘 Недавние результаты")
-        t1.setObjectName("h2")
-        rl.addWidget(t1)
-        self.recent_out = QListWidget()
-        self.recent_out.itemDoubleClicked.connect(lambda it: open_path(it.data(Qt.UserRole)))
-        rl.addWidget(self.recent_out, 1)
-        t2 = QLabel("📂 Недавние файлы")
-        t2.setObjectName("h2")
-        rl.addWidget(t2)
-        self.recent_in = QListWidget()
-        self.recent_in.itemDoubleClicked.connect(lambda it: self.ai_files.add_paths([it.data(Qt.UserRole)]))
-        self.recent_in.setToolTip("Двойной щелчок — добавить к файлам для ИИ и плиток")
-        rl.addWidget(self.recent_in, 1)
-        outer.addWidget(right)
+        # --- недавнее
+        h3 = QLabel("Недавние результаты")
+        h3.setObjectName("section")
+        lay.addWidget(h3)
+        rec_host = QWidget()
+        self.recent_flow = FlowLayout(rec_host, 8)
+        lay.addWidget(rec_host)
+        lay.addStretch(1)
+        foot = QLabel(f"{APP_NAME} {APP_VERSION} · Ctrl+K — палитра команд · перетаскивай файлы прямо в окно")
+        foot.setObjectName("muted")
+        foot.setAlignment(Qt.AlignCenter)
+        lay.addWidget(foot)
 
-        self.setCentralWidget(root)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.open_palette)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: self.search.setFocus())
         self.setAcceptDrops(True)
         self.refresh_recent()
         self.rebuild_tiles()
         if files:
             self.ai_files.add_paths(files)
         if not ai.is_configured():
-            self.aibar.say("ИИ ещё не подключён. Нажми ⚙ Настройки и вставь бесплатный ключ Gemini, "
-                           "остальные функции уже работают.")
+            self.aibar.say("ИИ ещё не подключён: нажми ⚙ Настройки и вставь бесплатный ключ Gemini. "
+                           "Остальные функции уже работают.")
 
-    @staticmethod
-    def _gitem(gid: str, text: str) -> QListWidgetItem:
-        it = QListWidgetItem(text)
-        it.setData(Qt.UserRole, gid)
-        return it
+    # ----- плитки
+    def _make_tile(self, t: Tool, big: bool = False, delay: float = 0.0, desc: str = ""):
+        from .fx import AnimTile, tile_colors
+        g = GROUP_BY_ID.get(t.group)
+        tile = AnimTile(t.tid, t.title, g.title if g else "", t.group, t.emoji,
+                        colors=tile_colors(self.tool_index.get(t.tid, 0)), big=big, delay=delay, desc=desc or t.desc)
+        tile.setToolTip(t.desc)
+        tile.clicked.connect(lambda tid=t.tid: self.open_tool(tid, self.ai_files.paths()))
+        return tile
 
-    # ----- перетаскивание
+    def _soon_tile(self, g, delay: float):
+        from .fx import AnimTile, tile_colors
+        tile = AnimTile(f"soon_{g.gid}", g.title, f"версия этапа {g.stage}", g.gid, g.emoji, soon=True,
+                        colors=tile_colors(g.num * 7), delay=delay)
+        tile.setToolTip(g.plan)
+        tile.clicked.connect(lambda gg=g: info(self, f"{gg.emoji} {gg.title}\n\n{gg.plan}\n\n"
+                                                     f"Появится в версии этапа {gg.stage}.", gg.title))
+        return tile
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        QTimer.singleShot(0, self._fit_big)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self._fit_big)
+
+    def _fit_big(self):
+        avail = self.scroll.viewport().width() - 96
+        per_row = 4 if avail >= 1800 else 2 if avail >= 860 else 1
+        w = max(420, (avail - 14 * (per_row - 1)) / per_row - 1)
+        for t in getattr(self, "big_tiles", []):
+            t.set_width(w)
+        self.bento.invalidate()
+        n = max(1, int((avail + 14) // 250))
+        sw = (avail - 14 * (n - 1)) / n - 1
+        for i in range(self.grid.count()):
+            wdg = self.grid.itemAt(i).widget()
+            if wdg is not None and hasattr(wdg, "set_width"):
+                wdg.set_width(sw)
+        self.grid.invalidate()
+
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        self.ai_files.add_paths([u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()])
+        added = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        self.ai_files.add_paths(added)
+        self.toast(f"Добавлено файлов: {len(added)}. Выбери функцию или напиши ИИ, что сделать.")
 
-    # ----- плитки
     def select_group(self, gid: str):
         self.current_group = gid
+        for k, b in self.chip_buttons.items():
+            b.setChecked(k == gid)
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
         self.rebuild_tiles()
 
+    SYN = {"пдф": "pdf", "ворд": "word", "эксель": "excel", "ексель": "excel", "докс": "docx", "джпг": "jpg",
+           "пнг": "png", "поверпоинт": "powerpoint", "презентац": "pptx", "ии": "ии", "аи": "ии", "ai": "ии"}
+
     def _matches(self, t: Tool, q: str) -> bool:
-        hay = f"{t.title} {t.desc} {t.keywords} {GROUP_BY_ID.get(t.group).title if t.group in GROUP_BY_ID else ''}".lower()
-        return all(w in hay for w in q.lower().split())
+        g = GROUP_BY_ID.get(t.group)
+        hay = f"{t.title} {t.desc} {t.keywords} {g.title if g else ''}".lower()
+        for w in q.lower().split():
+            alt = next((v for k, v in self.SYN.items() if w.startswith(k)), None)
+            if w not in hay and not (alt and alt in hay):
+                return False
+        return True
 
     def rebuild_tiles(self, force: bool = True):
-        vw = self.scroll.viewport().width()
-        cols = max(1, (vw - 10) // 224) if vw > 300 else 3
-        if not force and cols == getattr(self, "_cols", None):
-            return
-        self._cols = cols
+        clear_layout(self.grid)
         q = self.search.text().strip()
         gid = self.current_group
+        built = {t.group for t in TOOLS.values()}
         if q:
             tools = [t for t in TOOLS.values() if self._matches(t, q)]
-            self.group_title.setText(f"Найдено: {len(tools)}")
-            soon = [g for g in GROUPS if not any(t.group == g.gid for t in TOOLS.values())
+            soon = [g for g in GROUPS if g.gid not in built and g.stage > 1
                     and all(w in (g.title + ' ' + g.plan).lower() for w in q.lower().split())]
+            self.group_title.setText(f"Найдено: {len(tools)}" + ("" if tools or soon else ". Попробуй другие слова или спроси ИИ"))
         elif gid == "all":
             tools = list(TOOLS.values())
-            self.group_title.setText(f"Готово функций: {len(tools)}. Серые плитки появятся в следующих версиях")
-            soon = [g for g in GROUPS if g.stage > 1 and not any(t.group == g.gid for t in TOOLS.values())]
+            soon = [g for g in GROUPS if g.gid not in built and g.stage > 1]
+            self.group_title.setText(f"Готово: {len(tools)}. Плитки с пометкой «скоро» появятся в следующих версиях.")
         else:
             g = GROUP_BY_ID[gid]
             tools = [t for t in TOOLS.values() if t.group == gid]
-            self.group_title.setText(f"{g.emoji} {g.title}")
-            soon = [] if tools else [g]
+            soon = [] if tools or g.stage == 1 else [g]
+            self.group_title.setText(g.plan + ("" if tools or g.stage > 1 else "  Уже встроено во всю программу."))
         order = {g.gid: i for i, g in enumerate(GROUPS)}
         tools.sort(key=lambda t: order.get(t.group, 99))
-        host = QWidget()
-        grid = QGridLayout(host)
-        grid.setSpacing(12)
-        grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        tiles = [self._tile(t) for t in tools] + [self._soon_tile(g) for g in soon]
-        for i, w in enumerate(tiles):
-            grid.addWidget(w, i // cols, i % cols)
-        old = self.scroll.takeWidget()
-        self.scroll.setWidget(host)
-        if old is not None:
-            old.deleteLater()
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        QTimer.singleShot(0, lambda: self.rebuild_tiles(force=False))
-
-    def _tile(self, t: Tool) -> QToolButton:
-        b = Tile(t.emoji, t.title)
-        b.setToolTip(t.desc)
-        b.clicked.connect(lambda _=False, tid=t.tid: self.open_tool(tid, self.ai_files.paths()))
-        return b
-
-    def _soon_tile(self, g) -> QToolButton:
-        ready = g.stage == 1
-        b = Tile(g.emoji, g.title, "уже встроено" if ready else f"версия этапа {g.stage}", soon=not ready)
-        b.setToolTip(g.plan)
-        tail = "Уже работает во всей программе." if ready else f"Появится в версии этапа {g.stage}."
-        b.clicked.connect(lambda _=False, gg=g, tl=tail: info(self, f"{gg.emoji} {gg.title}\n\n{gg.plan}\n\n{tl}",
-                                                              gg.title))
-        return b
+        i = 0
+        for t in tools:
+            self.grid.addWidget(self._make_tile(t, delay=min(0.6, 0.03 * i)))
+            i += 1
+        for g in soon:
+            self.grid.addWidget(self._soon_tile(g, min(0.6, 0.03 * i)))
+            i += 1
+        QTimer.singleShot(0, self._fit_big)
 
     # ----- окна
     def open_tool(self, tid: str, files: list[str] | None = None):
@@ -1170,30 +1459,43 @@ class MainWindow(QMainWindow):
         elif t.window == "chat":
             w = ChatWindow(files)
         else:
-            w = ToolWindow(t, [f for f in files], self)
+            w = ToolWindow(t, list(files), self)
         w.show()
-        self.windows.append(w)
-        self.windows = [x for x in self.windows if x.isVisible()]
+        self.windows = [x for x in self.windows if x.isVisible()] + [w]
         return w
+
+    def open_palette(self):
+        CommandPalette(self).exec()
 
     def open_settings(self):
         SettingsDialog(self).exec()
         if ai.is_configured():
             self.aibar.say("")
+        self.update()
 
     def toggle_theme(self):
         set_setting("theme", "light" if get_setting("theme") == "dark" else "dark")
         apply_theme(QApplication.instance())
+        for w in QApplication.topLevelWidgets():
+            w.update()
+
+    def toast(self, text: str):
+        from .fx import Toast
+        Toast(self.centralWidget(), text)
 
     def refresh_recent(self):
-        for lst, key in ((self.recent_out, "recent_outputs"), (self.recent_in, "recent_files")):
-            lst.clear()
-            for p in get_setting(key, [])[:25]:
-                if Path(p).exists():
-                    it = QListWidgetItem(Path(p).name)
-                    it.setToolTip(p)
-                    it.setData(Qt.UserRole, p)
-                    lst.addItem(it)
+        clear_layout(self.recent_flow)
+        items = [p for p in get_setting("recent_outputs", [])[:14] if Path(p).exists()]
+        if not items:
+            l = QLabel("Здесь появятся файлы, которые ты сделаешь.")
+            l.setObjectName("muted")
+            self.recent_flow.addWidget(l)
+        for p in items:
+            b = QPushButton(f"📄 {Path(p).name}")
+            b.setObjectName("recentChip")
+            b.setToolTip(p)
+            b.clicked.connect(lambda _=False, pp=p: open_path(pp))
+            self.recent_flow.addWidget(b)
 
     # ----- главный ИИ
     def ai_global(self, text: str):
@@ -1203,7 +1505,7 @@ class MainWindow(QMainWindow):
         self.aibar.busy(True)
         files = self.ai_files.paths()
         unbuilt = ", ".join(f"{g.title} (этап {g.stage})" for g in GROUPS
-                            if not any(t.group == g.gid for t in TOOLS.values()))
+                            if not any(t.group == g.gid for t in TOOLS.values()) and g.stage > 1)
         w = Worker(ai.plan_chain, files, text, unbuilt)
         w.done.connect(lambda res: self._global_done(res, files))
         w.failed.connect(lambda m: (self.aibar.busy(False), self.aibar.say("✖ " + m.split("\n\n")[0])))
@@ -1218,6 +1520,11 @@ class MainWindow(QMainWindow):
         steps = [s for s in res.get("steps", []) if s.get("tool") in TOOLS]
         if not steps:
             self.aibar.say("ИИ не понял, какой инструмент нужен. Попробуй сказать иначе или выбери плитку.")
+            return
+        first = TOOLS[steps[0]["tool"]]
+        if len(steps) == 1 and first.factory is not None:
+            self.aibar.say("✔ " + str(res.get("say", "")))
+            self.open_tool(first.tid, files)
             return
         self.aibar.say("✔ " + str(res.get("say", "")))
         w = ChainWindow(res, files, self)
@@ -1280,7 +1587,93 @@ def selftest() -> int:
     return 0
 
 
+def uitest(shots_dir: str | None) -> int:
+    """Открывает главное окно и каждое окно программы, жмёт основные кнопки и закрывает. Для проверки сборки."""
+    import tempfile
+    import time as _t
+    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401
+    errors: list[str] = []
+    sys.excepthook = lambda et, ev, tb: errors.append("".join(traceback.format_exception(et, ev, tb)))
+    app = QApplication.instance() or QApplication(sys.argv)
+    apply_theme(app)
+    shots = Path(shots_dir) if shots_dir else None
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+
+    def pump(sec=0.4):
+        end = _t.time() + sec
+        while _t.time() < end:
+            app.processEvents()
+            _t.sleep(0.01)
+
+    work = Path(tempfile.mkdtemp())
+    import pymupdf
+    from docx import Document
+    from openpyxl import Workbook
+    d = pymupdf.open()
+    d.new_page().insert_htmlbox(pymupdf.Rect(50, 50, 500, 300), "<h1>Проверка</h1><p>Текст</p>")
+    d.save(work / "t.pdf")
+    doc = Document()
+    doc.add_heading("Проверка", 1)
+    doc.add_paragraph("Текст")
+    doc.save(work / "t.docx")
+    wb = Workbook()
+    wb.active.append(["Товар", "Цена"])
+    wb.active.append(["Хлеб", 2])
+    wb.save(work / "t.xlsx")
+    samples = {".pdf": str(work / "t.pdf"), ".docx": str(work / "t.docx"), ".xlsx": str(work / "t.xlsx")}
+    for theme in ("dark", "light"):
+        set_setting("theme", theme)
+        apply_theme(app)
+        m = MainWindow([samples[".pdf"]])
+        m.resize(1360, 880)
+        m.show()
+        pump(1.5)
+        if shots:
+            m.grab().save(str(shots / f"main_{theme}.png"))
+        m.search.setText("pdf")
+        pump(0.3)
+        m.search.clear()
+        for gid in ("pdf", "convert", "word", "ocr", "all"):
+            m.select_group(gid)
+            pump(0.1)
+        for tid, t in list(TOOLS.items()):
+            f = next((v for k, v in samples.items() if t.accepts(v)), None)
+            w = m.open_tool(tid, [f] if f else [])
+            pump(0.25)
+            if shots and theme == "dark":
+                w.grab().save(str(shots / f"tool_{tid}.png"))
+            if hasattr(w, "ed"):
+                w.ed.document().setModified(False)
+            if hasattr(w, "modified"):
+                w.modified = False
+            w.close()
+        pal = CommandPalette(m)
+        pal.edit.setText("сжать")
+        pal.show()
+        pump(0.2)
+        pal.close()
+        s = SettingsDialog(m)
+        s.show()
+        pump(0.2)
+        if shots:
+            s.grab().save(str(shots / f"settings_{theme}.png"))
+        s.reject()
+        m.toast("Проверка уведомления")
+        pump(0.5)
+        m.close()
+        pump(0.2)
+    set_setting("theme", "dark")
+    if errors:
+        (Path.home() / "officestudio_uitest_error.txt").write_text("\n\n".join(errors), "utf-8")
+        return 4
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--uitest" in argv:
+        i = argv.index("--uitest")
+        return uitest(argv[i + 1] if len(argv) > i + 1 else None)
     if "--selftest" in argv:
         try:
             return selftest()

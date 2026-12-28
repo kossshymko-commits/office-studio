@@ -47,9 +47,35 @@ jobs:
           --icon assets/icon.ico --add-data "assets;assets"
           --collect-submodules officestudio
           --collect-data docx --collect-data pptx --collect-data pdfminer
-          --collect-all pymupdf --collect-all pdf2docx
-          --exclude-module tkinter
+          --exclude-module tkinter --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick
+          --exclude-module PySide6.QtNetwork --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtSql
+          --exclude-module PySide6.QtTest --exclude-module PySide6.QtDBus --exclude-module PySide6.QtConcurrent
+          --exclude-module matplotlib --exclude-module scipy --exclude-module pandas --exclude-module IPython
           main.py
+
+      - name: Убрать лишнее из сборки
+        shell: python
+        run: |
+          import pathlib, shutil
+          root = pathlib.Path("dist/OfficeStudio/_internal")
+          drop = ["Qt6Quick", "Qt6Qml", "Qt6Network", "Qt6OpenGL", "Qt6Pdf", "Qt6VirtualKeyboard", "opengl32sw",
+                  "Qt6Sql", "Qt6Test", "Qt6DBus", "Qt6QuickControls", "Qt6QmlModels", "Qt6QmlMeta", "Qt6QmlWorkerScript"]
+          removed = 0
+          for p in list(root.rglob("*")):
+              if p.is_file() and any(p.name.startswith(d) for d in drop):
+                  removed += p.stat().st_size; p.unlink()
+          tr = root / "PySide6" / "translations"
+          if tr.exists():
+              for p in tr.iterdir():
+                  if not (p.name.startswith("qtbase_ru") or p.name.startswith("qt_ru")):
+                      removed += p.stat().st_size if p.is_file() else 0
+                      p.unlink() if p.is_file() else shutil.rmtree(p)
+          print(f"убрано {removed/1e6:.1f} МБ")
+          files = sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: -p.stat().st_size)
+          tot = sum(p.stat().st_size for p in files)
+          print(f"итого {tot/1e6:.1f} МБ")
+          for p in files[:25]:
+              print(f"{p.stat().st_size/1e6:8.1f}  {p.relative_to(root)}")
 
       - name: Проверка собранной программы
         run: |
@@ -58,6 +84,16 @@ jobs:
             Get-Content "$env:USERPROFILE\officestudio_selftest_error.txt" -ErrorAction SilentlyContinue
             throw "selftest exit $($p.ExitCode)"
           }
+          $q = Start-Process -FilePath "dist\OfficeStudio\OfficeStudio.exe" -ArgumentList "--uitest","$env:RUNNER_TEMP\shots" -Wait -PassThru
+          if ($q.ExitCode -ne 0) {
+            Get-Content "$env:USERPROFILE\officestudio_uitest_error.txt" -ErrorAction SilentlyContinue
+            throw "uitest exit $($q.ExitCode)"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ steps.ver.outputs.version }}
+          path: ${{ runner.temp }}/shots
 
       - name: Установщик (Inno Setup)
         run: |
