@@ -9,3 +9,6 @@ pillow>=10
 pillow-heif>=0.16
 certifi
 pywin32; sys_platform == "win32"
+mammoth>=1.6
+opencv-python-headless>=4.8
+numpy

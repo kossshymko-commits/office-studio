@@ -7,7 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from officestudio import tools_convert, tools_pdf, tools_ai  # noqa
+from PySide6.QtGui import QGuiApplication
+_app = QGuiApplication([])
+from officestudio import tools_convert, tools_pdf, tools_ai, tools_office  # noqa
 from officestudio.core import TOOLS, RunContext, coerce_params, parse_pages
 from officestudio import office_engine
 
@@ -85,6 +87,24 @@ def main():
         run("office_any", [d / "doc.docx"], target="odt")
     else:
         print("SKIP office_to_pdf: нет LibreOffice/MS Office")
+    # этап 2
+    from officestudio.editors.formula import Evaluator
+    data = {(0, 0): 10, (1, 0): 20}
+    ev = Evaluator(lambda s, r, c: data.get((r, c)), None)
+    assert ev.evaluate("=СУММ(A1:A2)") == 30
+    assert ev.evaluate('=ЕСЛИ(A1>5;"да";"нет")') == "да"
+    from officestudio.tools_office import ensure_builtin_templates, templates_dir
+    ensure_builtin_templates()
+    tpl = templates_dir() / "Договор оказания услуг.docx"
+    assert tpl.exists()
+    (d / "people.csv").write_text("Заказчик;Сумма\nООО Альфа;100\nИП Бета;200\n", "utf-8")
+    run("mail_merge", [tpl, d / "people.csv"])
+    run("slides_from_table", [d / "table.xlsx"])
+    from officestudio.editors.sheet_editor import load_book, save_book
+    b = load_book(str(d / "table.xlsx"))
+    b.sheets[0].cells[(5, 1)] = "=СУММ(B2:B3)"
+    save_book(b, str(d / "table2.xlsx"))
+    assert load_book(str(d / "table2.xlsx")).sheets[0].cells[(5, 1)] == "=SUM(B2:B3)"
     print("ВСЁ ОК")
 
 

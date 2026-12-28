@@ -1165,7 +1165,9 @@ class MainWindow(QMainWindow):
         if not t:
             return None
         files = files or []
-        if t.window == "chat":
+        if t.factory is not None:
+            w = t.factory(files, self)
+        elif t.window == "chat":
             w = ChatWindow(files)
         else:
             w = ToolWindow(t, [f for f in files], self)
@@ -1246,7 +1248,7 @@ def load_plugins() -> list[str]:
 def selftest() -> int:
     """Проверка собранной программы: все модули на месте и базовые операции работают."""
     import tempfile
-    from . import tools_convert, tools_pdf, tools_ai  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401
     from .core import RunContext
     import pymupdf
     from docx import Document
@@ -1264,6 +1266,17 @@ def selftest() -> int:
             assert outs and all(Path(o).exists() for o in outs), tid
         from pptx import Presentation  # noqa
         import pdfplumber  # noqa
+        import mammoth  # noqa
+        import cv2  # noqa
+        from .editors.formula import Evaluator
+        assert Evaluator(lambda s, r, c: 2, None).evaluate("=СУММ(A1:A3)") == 6
+        from .tools_office import markdown_to_docx, fill_docx, docx_fields
+        app = QApplication.instance() or QApplication([])
+        markdown_to_docx("# Тест {{ФИО}}\n\nТекст", str(d / "tpl.docx"))
+        assert docx_fields(str(d / "tpl.docx")) == ["ФИО"]
+        fill_docx(str(d / "tpl.docx"), str(d / "out.docx"), {"ФИО": "Иванов"})
+        from .editors.slides import SlideData, build_pptx
+        build_pptx([SlideData("A", "b\nc")], "Синяя", str(d / "s.pptx"))
     return 0
 
 
@@ -1274,7 +1287,7 @@ def main(argv: list[str]) -> int:
         except Exception:
             (Path.home() / "officestudio_selftest_error.txt").write_text(traceback.format_exc(), "utf-8")
             return 3
-    from . import tools_convert, tools_pdf, tools_ai  # noqa: F401  (регистрация инструментов)
+    from . import tools_convert, tools_pdf, tools_ai, tools_office  # noqa: F401  (регистрация инструментов)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)

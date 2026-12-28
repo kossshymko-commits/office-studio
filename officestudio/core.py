@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 APP_NAME = "Office Studio"
-APP_VERSION = "1.0.0"
+APP_VERSION = "2.0.0"
 
 # ---------------------------------------------------------------- пути
 
@@ -169,8 +169,9 @@ class Tool:
     multi: bool = True
     needs_files: bool = True
     emoji: str = ""
-    window: str = "standard"  # standard | chat
+    window: str = "standard"  # standard | chat | custom
     keywords: str = ""
+    factory: Callable[..., Any] | None = None  # для своих окон (редакторы): factory(files, main) -> окно
 
     def accepts(self, path: str) -> bool:
         if self.inputs == "*":
