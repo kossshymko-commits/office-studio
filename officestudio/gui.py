@@ -600,6 +600,9 @@ class PreviewDialog(QDialog):
 class ToolWindow(QMainWindow):
     def __init__(self, tool: Tool, files: list[str] | None = None, app_main: "MainWindow | None" = None):
         super().__init__()
+        if tool.tid == "cloud_save":
+            from .tools_print import refresh_cloud_param
+            refresh_cloud_param()      # облака, которые стоят на этом компьютере сейчас
         self.tool = tool
         self.main = app_main
         self.worker: Worker | None = None
@@ -1396,6 +1399,13 @@ class SettingsDialog(QDialog):
             self.palette_box.addItem(pal["title"], pid)
         self.palette_box.setCurrentIndex(max(0, self.palette_box.findData(_th.palette_id())))
         form.addRow("Тема оформления:", self.palette_box)
+        from . import i18n as _i18n
+        self.lang_box = QComboBox()
+        for name, code in _i18n.LANGUAGES.items():
+            self.lang_box.addItem(name, code)
+        self.lang_box.setCurrentIndex(max(0, self.lang_box.findData(get_setting("ui_lang", "ru"))))
+        self.lang_box.setToolTip("English переводит названия функций, разделов и кнопки. Нужен перезапуск программы.")
+        form.addRow("Язык интерфейса:", self.lang_box)
         self.accent_box = QComboBox()
         self.accent_box.addItem("Как в теме", "")
         for name, col in _th.ACCENTS.items():
@@ -1549,6 +1559,10 @@ class SettingsDialog(QDialog):
         set_setting("ai_fallback_builtin", self.fallback.isChecked())
         set_setting("palette", self.palette_box.currentData())
         set_setting("accent", self.accent_box.currentData())
+        if self.lang_box.currentData() != get_setting("ui_lang", "ru"):
+            set_setting("ui_lang", self.lang_box.currentData())
+            QMessageBox.information(self, APP_NAME, "Язык поменяется после перезапуска программы. / "
+                                                    "Restart the app to switch the language.")
         for key, cb in self.fx_checks.items():
             set_setting(key, cb.isChecked())
         set_setting("tray", self.tray_cb.isChecked())
@@ -1845,7 +1859,8 @@ class MainWindow(QMainWindow):
         lay.setSpacing(18)
 
         # --- герой
-        lay.addWidget(GradientTitle("Всё для документов. С ИИ.", 46))
+        from .i18n import tr
+        lay.addWidget(GradientTitle(tr("Всё для документов. С ИИ."), 46))
         sub = QLabel("Word, Excel, PDF, презентации и конвертер в одной программе. "
                      "Напиши, что сделать, — остальное программа сделает сама.")
         sub.setObjectName("heroSub")
@@ -2434,7 +2449,7 @@ def load_plugins() -> list[str]:
 def selftest() -> int:
     """Проверка собранной программы: все модули на месте и базовые операции работают."""
     import tempfile
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data, tools_media, tools_books, tools_print, tools_proof, tools_lang  # noqa: F401
     from .core import RunContext
     import pymupdf
     from docx import Document
@@ -2535,6 +2550,53 @@ def selftest() -> int:
         from .win4 import match
         assert match("Договора поставки", "договор", "Все слова", True), "search"
         assert router.best("распакуй архив", ["a.zip"])[1].tid == "archive_extract"
+        # этап 5: видео и звук, книги, печать на листе, буклет, орфография, ГОСТ, транслит
+        w5 = d / "e5"
+        w5.mkdir()
+        from .tools_media import ffmpeg, probe
+        import subprocess as _sp
+        _sp.run([ffmpeg(), "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25", "-f", "lavfi",
+                 "-i", "sine=frequency=440", "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                 str(w5 / "v.mov")], check=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+        mp4 = rc("media_convert", [str(w5 / "v.mov")])
+        assert probe(mp4[0])["video"] and probe(mp4[0])["audio"], "mp4"
+        assert rc("media_convert", [str(w5 / "v.mov")], format="GIF (анимация)"), "gif"
+        mp3 = rc("media_audio", [str(w5 / "v.mov")])
+        assert probe(mp3[0])["audio"] and not probe(mp3[0])["video"], "mp3"
+        cut = rc("media_trim", [mp4[0]], start="0:01", end="0:02")
+        assert 0.8 < probe(cut[0])["duration"] < 1.3, "trim"
+        from docx import Document
+        doc = Document()
+        doc.add_heading("Глава 1", 1)
+        doc.add_paragraph("Корова шла по дороге. " * 30)
+        doc.add_heading("Глава 2", 1)
+        doc.add_paragraph("Карова шла по дароге. " * 5)
+        doc.save(w5 / "book.docx")
+        ep = rc("ebook_convert", [str(w5 / "book.docx")], format="EPUB")
+        fb = rc("ebook_convert", ep, format="FB2")
+        pdf_b = rc("ebook_convert", fb, format="PDF (A5, как книга)")
+        with pymupdf.open(pdf_b[0]) as bk:
+            assert bk.page_count >= 3 and "Корова" in bk[1].get_text(), "ebook pdf"
+        assert rc("print_nup", pdf_b, per="4") and rc("print_booklet", pdf_b), "nup/booklet"
+        from .tools_proof import check_words
+        bad = {w for _, _, w, _ in check_words("Корова шла по дороге, а карова шла по дароге.")}
+        assert bad == {"карова", "дароге"}, f"spell {bad}"
+        g = rc("gost_check", [str(w5 / "book.docx")])
+        gd = Document(g[0])
+        assert round(gd.sections[0].left_margin / 36000) == 30, "gost"
+        from .tools_lang import translit
+        assert translit("Щукин Юрий") == "Shchukin Iurii", "translit"
+        assert router.best("сожми видео", ["a.mp4"])[1].tid == "media_compress"
+        if sys.platform == "win32":      # озвучка голосом Windows и обратно в текст (на сервере может не быть голосов)
+            try:
+                from .tools_media import speak_to_wav, transcribe
+                speak_to_wav("один два три", w5 / "say.wav")
+                if (w5 / "say.wav").stat().st_size > 1000:
+                    transcribe(str(w5 / "say.wav"), RunContext([], {}, log=lambda m: None))
+            except UserError:
+                raise
+            except Exception as e:
+                Path.home().joinpath("officestudio_selftest_tts.txt").write_text(str(e), "utf-8")
         del app
     return 0
 
@@ -2542,7 +2604,7 @@ def selftest() -> int:
 def aitest() -> int:
     """Проверка встроенного ИИ в собранной программе: запуск, ответ по-русски, выбор функций по просьбам."""
     import time as _t
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data, tools_media, tools_books, tools_print, tools_proof, tools_lang  # noqa: F401
     from . import localai
     rep = []
     ok = 0
@@ -2561,7 +2623,8 @@ def aitest() -> int:
                  ("распознай текст на фото", ["скан.jpg"], ["ocr"]),
                  ("распакуй архив", ["фото.zip"], ["archive_extract"]),
                  ("сравни, что изменилось между версиями договора", ["договор_v1.docx", "договор_v2.docx"],
-                  ["compare_docs"])]
+                  ["compare_docs"]),
+                 ("сожми видео, чтобы отправить в телеграм", ["ролик.mp4"], ["media_compress"])]
         for req, files, want in cases:
             t0 = _t.time()
             try:
@@ -2581,17 +2644,17 @@ def aitest() -> int:
         rep.append(traceback.format_exc())
     finally:
         localai.stop()
-    rep.append(f"ИТОГ: {ok} из 7")
+    rep.append(f"ИТОГ: {ok} из 8")
     text = "\n".join(rep)
     (Path.home() / "officestudio_aitest.txt").write_text(text, "utf-8")
-    return 0 if ok >= 6 else 5
+    return 0 if ok >= 7 else 5
 
 
 def uitest(shots_dir: str | None) -> int:
     """Открывает главное окно и каждое окно программы, жмёт основные кнопки и закрывает. Для проверки сборки."""
     import tempfile
     import time as _t
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data, tools_media, tools_books, tools_print, tools_proof, tools_lang  # noqa: F401
     errors: list[str] = []
     sys.excepthook = lambda et, ev, tb: errors.append("".join(traceback.format_exception(et, ev, tb)))
     app = QApplication.instance() or QApplication(sys.argv)
@@ -2711,7 +2774,7 @@ def main(argv: list[str]) -> int:
         except Exception:
             (Path.home() / "officestudio_selftest_error.txt").write_text(traceback.format_exc(), "utf-8")
             return 3
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401  (регистрация инструментов)
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data, tools_media, tools_books, tools_print, tools_proof, tools_lang  # noqa: F401  (регистрация инструментов)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)
@@ -2727,6 +2790,9 @@ def main(argv: list[str]) -> int:
         splash.show()
         plus.splash_message(splash, "Загружаю функции…")
     load_plugins()
+    from . import i18n
+    i18n.apply_to_registry()
+    i18n.install(app)
     action, files = system.parse_cli(argv)
     if splash:
         plus.splash_message(splash, "Готовлю окно…")

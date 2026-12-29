@@ -445,6 +445,12 @@ for _e in IMG_EXT:
     SUGGEST[_e] = ["images_to_pdf", "ocr", "img_bg_remove", "img_compress", "ai_text"]
 for _e in (".zip", ".7z", ".rar", ".tar", ".gz", ".tgz"):
     SUGGEST[_e] = ["archive_extract", "file_decrypt", "files_dupes"]
+for _e in (".mp4", ".mov", ".avi", ".mkv", ".webm", ".wmv", ".m4v"):
+    SUGGEST[_e] = ["media_compress", "media_convert", "audio_transcribe"]
+for _e in (".mp3", ".wav", ".m4a", ".ogg", ".opus", ".flac", ".amr"):
+    SUGGEST[_e] = ["audio_transcribe", "media_convert", "media_trim"]
+for _e in (".epub", ".fb2", ".mobi", ".azw3"):
+    SUGGEST[_e] = ["ebook_reader", "ebook_convert", "tts"]
 SUGGEST[".json"] = ["data_convert", "sheet_editor", "ai_text"]
 SUGGEST[".xml"] = ["data_convert", "ai_text", "to_txt"]
 SUGGEST[".csv"] = ["sheet_editor", "data_clean", "data_convert"]
@@ -476,7 +482,10 @@ def suggestions(files: list[str], n: int = 3) -> list[str]:
     return out[:n]
 
 
-SHORT = {"archive_extract": "Распаковать", "file_decrypt": "Ввести пароль", "files_dupes": "Найти дубли",
+SHORT = {"media_compress": "Сжать видео", "media_convert": "В другой формат", "audio_transcribe": "В текст",
+         "media_trim": "Обрезать", "ebook_reader": "Читать", "ebook_convert": "В PDF или Word", "tts": "Озвучить",
+         "spell_check": "Проверить ошибки", "doc_translate": "Перевести",
+         "archive_extract": "Распаковать", "file_decrypt": "Ввести пароль", "files_dupes": "Найти дубли",
          "data_convert": "В другой формат", "data_clean": "Почистить", "compare_docs": "Сравнить",
          "compare_sheets": "Сравнить", "data_merge": "Объединить", "text_similarity": "Найти совпадения",
          "archive_make": "Упаковать в ZIP", "files_sort": "Разложить по папкам", "files_rename": "Переименовать",

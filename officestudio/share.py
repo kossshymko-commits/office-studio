@@ -31,7 +31,7 @@ def _as_pdf(path: str) -> str:
     return str(to_pdf(path, dst, log=lambda m: None))
 
 
-def print_files(parent: QWidget, files: list[str], printer=None) -> bool:
+def print_files(parent: QWidget, files: list[str], printer=None, duplex: str = "", copies: int = 1) -> bool:
     """Окно выбора принтера (сам принтер, копии, страницы, двусторонняя), затем печать всех файлов.
     printer — уже настроенный принтер (для самопроверки), тогда окно не показывается."""
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
@@ -41,6 +41,12 @@ def print_files(parent: QWidget, files: list[str], printer=None) -> bool:
         return False
     pr = printer or QPrinter(QPrinter.HighResolution)
     pr.setDocName(Path(files[0]).name)
+    if duplex == "long":
+        pr.setDuplex(QPrinter.DuplexLongSide)
+    elif duplex == "short":
+        pr.setDuplex(QPrinter.DuplexShortSide)
+    if copies > 1:
+        pr.setCopyCount(copies)
     if printer is None:
         dlg = QPrintDialog(pr, parent)
         dlg.setWindowTitle("Печать — выбери принтер")

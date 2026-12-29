@@ -110,6 +110,7 @@ jobs:
           --collect-binaries zxingcpp --collect-binaries vosk --collect-data _sounddevice_data
           --hidden-import _cffi_backend --hidden-import lxml.html
           --collect-submodules py7zr --collect-submodules pyzipper
+          --collect-binaries imageio_ffmpeg --collect-submodules spylls --collect-data spylls --collect-submodules mobi
           --exclude-module tkinter --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick
           --exclude-module PySide6.QtNetwork --exclude-module PySide6.QtOpenGL --exclude-module PySide6.QtSql
           --exclude-module PySide6.QtTest --exclude-module PySide6.QtDBus --exclude-module PySide6.QtConcurrent

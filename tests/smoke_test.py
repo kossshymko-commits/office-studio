@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QGuiApplication
 _app = QGuiApplication([])
-from officestudio import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa
+from officestudio import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data, tools_media, tools_books, tools_print, tools_proof, tools_lang  # noqa
 from officestudio.core import TOOLS, RunContext, coerce_params, parse_pages
 from officestudio import office_engine
 

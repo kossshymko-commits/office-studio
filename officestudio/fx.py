@@ -1535,6 +1535,357 @@ def anim_history(p, r, t):
     path.closeSubpath()
     p.drawPath(path)
 
+
+# ============================================================== этап 5: медиа, книги, печать, облако, проверка, языки
+
+def _film(p, r: QRectF, col: QColor = QColor("#1e293b")):
+    p.setPen(Qt.NoPen)
+    p.setBrush(col)
+    p.drawRoundedRect(r, 4, 4)
+    p.setBrush(QColor(255, 255, 255, 200))
+    n = max(3, int(r.width() / 12))
+    for i in range(n):
+        x = r.left() + 4 + i * (r.width() - 8) / n
+        p.drawRect(QRectF(x, r.top() + 2, 5, 4))
+        p.drawRect(QRectF(x, r.bottom() - 6, 5, 4))
+
+
+def _wave(p, cx, cy, w, h, t, col=QColor("#22d3ee"), n=18):
+    p.setPen(Qt.NoPen)
+    p.setBrush(col)
+    for i in range(n):
+        a = h * (0.25 + 0.75 * abs(math.sin(t * 3 + i * 0.7)) * (0.6 + 0.4 * math.sin(i * 1.7)))
+        x = cx - w / 2 + i * w / n
+        p.drawRoundedRect(QRectF(x, cy - a / 2, w / n * 0.6, a), 2, 2)
+
+
+def anim_mediaconv(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    k = _ease((math.sin(t * 1.6) + 1) / 2)
+    _film(p, QRectF(cx - s * 1.5, cy - s * 0.42, s * 1.1, s * 0.84))
+    p.setBrush(QColor("#e2e8f0"))
+    tri = QPainterPath()
+    tri.moveTo(cx - s * 1.05, cy - s * 0.2)
+    tri.lineTo(cx - s * 1.05, cy + s * 0.2)
+    tri.lineTo(cx - s * 0.75, cy)
+    tri.closeSubpath()
+    p.drawPath(tri)
+    _arrow(p, QPointF(cx - s * 0.3, cy), QPointF(cx + s * 0.25, cy), QColor(255, 255, 255, 220))
+    names = ["MP4", "GIF", "MP3"]
+    _badge(p, QPointF(cx + s * 0.95, cy), names[int(t / 1.4) % 3], [BLUE, VIOLET, GREEN][int(t / 1.4) % 3], 14 + 4 * k)
+
+
+def anim_media_audio(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    _film(p, QRectF(cx - s * 1.45, cy - s * 0.4, s * 0.95, s * 0.8))
+    u = _cycle(t, 2.0)
+    for i in range(3):
+        v = (u + i / 3) % 1
+        x = cx - s * 0.5 + v * s * 1.6
+        p.setOpacity(1 - v)
+        _txt(p, QRectF(x - 10, cy - s * 0.5 - 10 * math.sin(v * math.pi), 20, 20), "♪", 18, QColor("#fde047"))
+    p.setOpacity(1)
+    _wave(p, cx + s * 0.9, cy, s * 0.9, s * 0.7, t, GREEN, 10)
+
+
+def anim_media_compress(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.6
+    k = (math.sin(t * 2.2) + 1) / 2
+    w, h = s * 1.4 * (1 - 0.35 * k), s * 0.8 * (1 - 0.35 * k)
+    _film(p, QRectF(cx - w / 2, cy - h / 2, w, h))
+    for sgn in (-1, 1):
+        _arrow(p, QPointF(cx + sgn * s * 1.1, cy), QPointF(cx + sgn * (w / 2 + 6), cy), QColor(255, 255, 255, 210))
+    _badge(p, QPointF(cx, r.bottom() - 10), f"{120 - 95 * k:.0f} МБ", GREEN.darker(120), 11)
+
+
+def anim_media_trim(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.width() * 0.78, r.height() * 0.32
+    bar = QRectF(cx - W / 2, cy - H / 2, W, H)
+    _film(p, bar)
+    k = _ease((math.sin(t * 1.4) + 1) / 2)
+    a = bar.left() + W * (0.1 + 0.15 * k)
+    b = bar.right() - W * (0.1 + 0.15 * k)
+    p.setBrush(QColor(15, 23, 42, 170))
+    p.drawRect(QRectF(bar.left(), bar.top(), a - bar.left(), H))
+    p.drawRect(QRectF(b, bar.top(), bar.right() - b, H))
+    p.setBrush(QColor("#facc15"))
+    for x in (a, b):
+        p.drawRoundedRect(QRectF(x - 3, bar.top() - 8, 6, H + 16), 2, 2)
+    _txt(p, QRectF(cx - 60, bar.bottom() + 6, 120, 16), "0:12 — 0:48", 11)
+
+
+def anim_transcribe(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    _wave(p, cx - s * 0.9, cy, s * 1.1, s * 0.8, t)
+    page = QRectF(cx + s * 0.25, cy - s * 0.65, s * 0.95, s * 1.3)
+    _page(p, page, QColor("#f8fafc"), lines=0)
+    n = int(_cycle(t, 2.5) * 6)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#64748b"))
+    for i in range(n):
+        p.drawRoundedRect(QRectF(page.left() + 6, page.top() + 10 + i * 9, page.width() * (0.75 if i % 2 else 0.6), 4), 2, 2)
+
+
+def anim_subtitles(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 1.25, r.height() * 0.72
+    scr = QRectF(cx - W / 2, cy - H / 2, W, H)
+    _photo(p, scr)
+    words = ["Привет", "это", "субтитры"]
+    k = int(t * 2.2) % 4
+    txt = " ".join(words[:k])
+    if txt:
+        _badge(p, QPointF(cx, scr.bottom() - 14), txt, QColor(0, 0, 0, 200), 12)
+
+
+def anim_tts(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    _page(p, QRectF(cx - s * 1.3, cy - s * 0.65, s * 0.95, s * 1.3), BLUE)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#e2e8f0"))
+    sp = QPainterPath()
+    x0 = cx + s * 0.05
+    sp.moveTo(x0, cy - s * 0.18)
+    sp.lineTo(x0 + s * 0.2, cy - s * 0.18)
+    sp.lineTo(x0 + s * 0.45, cy - s * 0.42)
+    sp.lineTo(x0 + s * 0.45, cy + s * 0.42)
+    sp.lineTo(x0 + s * 0.2, cy + s * 0.18)
+    sp.lineTo(x0, cy + s * 0.18)
+    sp.closeSubpath()
+    p.drawPath(sp)
+    p.setBrush(Qt.NoBrush)
+    for i in range(3):
+        a = (math.sin(t * 4 - i) + 1) / 2
+        p.setPen(QPen(QColor(255, 255, 255, int(80 + 175 * a)), 2.5, Qt.SolidLine, Qt.RoundCap))
+        rr = s * (0.6 + i * 0.25)
+        p.drawArc(QRectF(x0 + s * 0.45 - rr, cy - rr, rr * 2, rr * 2), -40 * 16, 80 * 16)
+
+
+def anim_ebook(p, r, t):
+    """Книжка перелистывается, на обложке меняется формат."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.62
+    left = QRectF(cx - s * 0.75, cy - s * 0.5, s * 0.75, s)
+    right = QRectF(cx, cy - s * 0.5, s * 0.75, s)
+    p.setPen(Qt.NoPen)
+    for rr in (left, right):
+        p.setBrush(QColor("#f8fafc"))
+        p.drawRect(rr)
+        p.setBrush(QColor("#cbd5e1"))
+        for i in range(5):
+            p.drawRect(QRectF(rr.left() + 8, rr.top() + 12 + i * s * 0.15, rr.width() - 16, 3))
+    k = _cycle(t, 1.8)
+    w = right.width() * math.cos(k * math.pi)
+    p.setBrush(QColor("#e2e8f0") if w > 0 else QColor("#cbd5e1"))
+    p.drawRect(QRectF(cx, right.top(), w, right.height()) if w > 0 else QRectF(cx + w, right.top(), -w, right.height()))
+    fmt = ["EPUB", "FB2", "PDF", "MOBI"][int(t / 1.8) % 4]
+    _badge(p, QPointF(cx, r.bottom() - 8), fmt, ORANGE.darker(120), 10)
+
+
+def anim_reader(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 0.85, r.height() * 0.9
+    dev = QRectF(cx - W / 2, cy - H / 2, W, H)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#1f2937"))
+    p.drawRoundedRect(dev, 8, 8)
+    scr = dev.adjusted(6, 8, -6, -14)
+    p.setBrush(QColor("#f5ecd7"))
+    p.drawRect(scr)
+    off = (t * 8) % 9
+    p.save()
+    p.setClipRect(scr)
+    p.setBrush(QColor("#7c6a4f"))
+    for i in range(10):
+        y = scr.top() + 6 + i * 9 - off
+        p.drawRect(QRectF(scr.left() + 6, y, scr.width() * (0.8 if i % 4 else 0.55), 3))
+    p.restore()
+    p.setBrush(QColor("#94a3b8"))
+    p.drawEllipse(QPointF(cx, dev.bottom() - 7), 3, 3)
+
+
+def anim_nup(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.7
+    sheet = QRectF(cx - s * 0.5, cy - s * 0.5, s, s * 0.72)
+    sheet.moveTop(cy - sheet.height() / 2)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#f8fafc"))
+    p.drawRect(sheet)
+    n = [2, 4][int(t / 1.8) % 2]
+    cols, rows = (2, 1) if n == 2 else (2, 2)
+    for i in range(n):
+        c, rr = i % cols, i // cols
+        cell = QRectF(sheet.left() + 4 + c * (sheet.width() - 8) / cols, sheet.top() + 4 + rr * (sheet.height() - 8) / rows,
+                      (sheet.width() - 8) / cols - 4, (sheet.height() - 8) / rows - 4)
+        _page(p, cell, [BLUE, RED, GREEN, ORANGE][i], fold=False, lines=2)
+    _badge(p, QPointF(cx, r.bottom() - 8), f"{n} на листе", QColor("#334155"), 10)
+
+
+def anim_booklet(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.62
+    k = _ease((math.sin(t * 1.3) + 1) / 2)
+    ang = 80 * k
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#f1f5f9"))
+    p.drawRect(QRectF(cx, cy - s * 0.5, s * 0.7, s))
+    p.save()
+    p.translate(cx, cy)
+    p.scale(math.cos(math.radians(ang)), 1)
+    p.setBrush(QColor("#e2e8f0"))
+    p.drawRect(QRectF(-s * 0.7, -s * 0.5, s * 0.7, s))
+    p.setBrush(QColor("#94a3b8"))
+    for i in range(4):
+        p.drawRect(QRectF(-s * 0.6, -s * 0.38 + i * s * 0.2, s * 0.5, 3))
+    p.restore()
+    p.setBrush(QColor("#475569"))
+    p.drawRect(QRectF(cx - 1, cy - s * 0.5, 2, s))
+    for y in (cy - s * 0.25, cy + s * 0.25):
+        p.drawRect(QRectF(cx - 3, y - 4, 6, 8))
+
+
+def anim_printer(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    u = _cycle(t, 1.6)
+    paper_y = cy - s * 0.9 + u * s * 1.4
+    _page(p, QRectF(cx - s * 0.45, paper_y, s * 0.9, s * 0.9), QColor("#f8fafc"), lines=3, line_col=QColor("#94a3b8"))
+    body = QRectF(cx - s * 0.9, cy - s * 0.35, s * 1.8, s * 0.75)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#475569"))
+    p.drawRoundedRect(body, 8, 8)
+    p.setBrush(QColor("#1e293b"))
+    p.drawRect(QRectF(cx - s * 0.55, cy + s * 0.12, s * 1.1, 4))
+    p.setBrush(GREEN if int(t * 3) % 2 else GREEN.darker(160))
+    p.drawEllipse(QPointF(body.right() - 12, body.top() + 12), 3.5, 3.5)
+
+
+def anim_scanner(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 1.25, r.height() * 0.55
+    bed = QRectF(cx - W / 2, cy - H / 2, W, H)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#334155"))
+    p.drawRoundedRect(bed, 6, 6)
+    glass = bed.adjusted(8, 8, -8, -8)
+    p.setBrush(QColor("#f8fafc"))
+    p.drawRect(glass)
+    u = (math.sin(t * 1.8) + 1) / 2
+    x = glass.left() + glass.width() * u
+    p.setBrush(QColor(34, 211, 238, 140))
+    p.drawRect(QRectF(x - 3, glass.top(), 6, glass.height()))
+    p.setBrush(QColor("#94a3b8"))
+    for i in range(4):
+        p.drawRect(QRectF(glass.left() + 8, glass.top() + 8 + i * 8, min(glass.width() * 0.7, x - glass.left() - 8), 3))
+
+
+def anim_cloud(p, r, t):
+    cx, cy = r.center().x(), r.center().y() - 6
+    s = r.height() * 0.32
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#e0f2fe"))
+    for dx, dy, rr in ((-s * 0.7, 0.1 * s, s * 0.55), (0, -s * 0.25, s * 0.75), (s * 0.75, 0.1 * s, s * 0.55)):
+        p.drawEllipse(QPointF(cx + dx, cy + dy), rr, rr)
+    p.drawRect(QRectF(cx - s * 1.2, cy + s * 0.1, s * 2.4, s * 0.55))
+    u = _cycle(t, 1.5)
+    y = cy + s * 2.0 - u * s * 2.0
+    p.setOpacity(1 - u)
+    _page(p, QRectF(cx - s * 0.25, y, s * 0.5, s * 0.65), BLUE, lines=0)
+    p.setOpacity(1)
+    _arrow(p, QPointF(cx, cy + s * 0.55), QPointF(cx, cy - s * 0.1), QColor("#0369a1"))
+
+
+def anim_spell(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    words = [("Карова", "Корова"), ("дароге", "дороге")]
+    k = _cycle(t, 3.0)
+    for i, (bad, good) in enumerate(words):
+        y = cy - 18 + i * 26
+        fixed = k > 0.4 + i * 0.25
+        txt = good if fixed else bad
+        _txt(p, QRectF(cx - 70, y - 11, 140, 22), txt, 16, QColor("#bbf7d0") if fixed else QColor("white"))
+        if not fixed:
+            p.setPen(QPen(RED, 2))
+            path = QPainterPath()
+            x0 = cx - 34
+            path.moveTo(x0, y + 10)
+            for j in range(14):
+                path.lineTo(x0 + j * 5, y + (12 if j % 2 else 9))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
+
+
+def anim_style(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.6
+    page = QRectF(cx - s * 0.9, cy - s * 0.5, s * 1.1, s)
+    _page(p, page, QColor("#f8fafc"), lines=0)
+    p.setPen(Qt.NoPen)
+    k = _cycle(t, 3.0)
+    for i in range(5):
+        y = page.top() + page.height() * (0.18 + i * 0.15)
+        p.setBrush(QColor("#cbd5e1"))
+        p.drawRoundedRect(QRectF(page.left() + 8, y, page.width() * 0.75, 4), 2, 2)
+        if i in (1, 3) and k < 0.6:
+            p.setBrush(QColor(45, 212, 191, 160))
+            p.drawRoundedRect(QRectF(page.left() + 14, y - 2, page.width() * 0.3, 8), 2, 2)
+    score = 4 + 5 * min(1, k / 0.6)
+    _badge(p, QPointF(cx + s * 0.6, cy), f"{score:.1f}/10", GREEN.darker(110) if score > 7 else ORANGE.darker(110), 12)
+
+
+def anim_gost(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.72
+    page = QRectF(cx - s * 0.36, cy - s * 0.5, s * 0.72, s)
+    _page(p, page, QColor("#f8fafc"), fold=False, lines=0)
+    k = _ease((math.sin(t * 1.4) + 1) / 2)
+    left = page.left() + 6 + 8 * k
+    p.setPen(QPen(QColor("#ef4444" if k < 0.5 else "#22c55e"), 1, Qt.DashLine))
+    p.drawLine(QPointF(left, page.top() + 4), QPointF(left, page.bottom() - 4))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#475569"))
+    for i in range(7):
+        y = page.top() + 10 + i * (page.height() - 20) / 7
+        x = left + (10 if i % 3 == 0 else 2)
+        p.drawRect(QRectF(x, y, page.right() - 6 - x, 3))
+    _badge(p, QPointF(page.right() + 22, page.top() + 12), "14 пт", BLUE, 10)
+    _badge(p, QPointF(page.right() + 22, page.top() + 32), "1,5", VIOLET, 10)
+
+
+def anim_translate(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    pairs = [("Привет", "Hello"), ("Договор", "Contract"), ("Мир", "World")]
+    i = int(t / 1.6) % 3
+    k = _ease((t % 1.6) / 0.8)
+    _badge(p, QPointF(cx - s * 0.75, cy), pairs[i][0], BLUE, 13)
+    p.setOpacity(k)
+    _badge(p, QPointF(cx + s * 0.85, cy), pairs[i][1], GREEN.darker(110), 13)
+    p.setOpacity(1)
+    _txt(p, QRectF(cx - 12, cy - 12, 24, 24), "🌐", 18)
+
+
+def anim_translit(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    src, dst = "Щукин", "Shchukin"
+    k = _cycle(t, 2.4)
+    n = int(min(1, k * 1.4) * len(src))
+    shown = translit_preview(src[:n]) + src[n:]
+    _txt(p, QRectF(cx - 80, cy - 26, 160, 24), src, 18, QColor(255, 255, 255, 200))
+    _txt(p, QRectF(cx - 80, cy + 2, 160, 24), shown, 18, QColor("#bbf7d0"))
+
+
+def translit_preview(s: str) -> str:
+    m = {"Щ": "Shch", "у": "u", "к": "k", "и": "i", "н": "n"}
+    return "".join(m.get(c, c) for c in s)
+
 ANIMS = {
     "office_to_pdf": anim_doc2pdf, "pdf_to_word": anim_pdf2doc, "pdf_to_excel": anim_pdf2xls,
     "images_to_pdf": anim_img2pdf, "pdf_to_images": anim_pdf2img, "office_any": anim_formats,
@@ -1556,6 +1907,12 @@ ANIMS = {
     "compare_sheets": anim_compare_sheet, "text_stats": anim_wordcount, "text_similarity": anim_similar,
     "data_clean": anim_clean, "data_merge": anim_tmerge, "data_split": anim_tsplit, "data_convert": anim_dataconv,
     "web_tables": anim_webtable, "file_search": anim_search, "batch_queue": anim_queue, "history": anim_history,
+    "media_convert": anim_mediaconv, "media_audio": anim_media_audio, "media_compress": anim_media_compress,
+    "media_trim": anim_media_trim, "audio_transcribe": anim_transcribe, "media_subtitles": anim_subtitles,
+    "tts": anim_tts, "ebook_convert": anim_ebook, "ebook_reader": anim_reader, "print_nup": anim_nup,
+    "print_booklet": anim_booklet, "print_batch": anim_printer, "scanner": anim_scanner, "cloud_save": anim_cloud,
+    "spell_check": anim_spell, "style_check": anim_style, "gost_check": anim_gost, "doc_translate": anim_translate,
+    "translit": anim_translit,
 }
 
 

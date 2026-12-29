@@ -20,3 +20,6 @@ sounddevice>=0.4
 py7zr>=0.21
 pyzipper>=0.3.6
 lxml>=5
+imageio-ffmpeg>=0.5
+spylls>=0.1.7
+mobi>=0.3.3
