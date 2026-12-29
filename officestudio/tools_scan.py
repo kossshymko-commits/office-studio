@@ -744,6 +744,8 @@ def run_sign_word(ctx: RunContext) -> list[str]:
     from PIL import Image
     what = ctx.p("what", "Моя подпись")
     tmp = sign_dir() / "_tmp.png"
+    if what == "Моя подпись" and ctx.p("stamp_round", "") and not (sign_dir() / "подпись.png").exists():
+        what = "Печать"       # подписи ещё нет, а текст печати написан — значит, нужна печать
     if what == "Моя подпись":
         src = sign_dir() / "подпись.png"
         if not src.exists():

@@ -569,22 +569,10 @@ def run_slides_from_doc(ctx: RunContext) -> list[str]:
             for d in data.get("slides", []):
                 slides.append(SlideData(d.get("title", ""), d.get("body", ""), d.get("notes", ""),
                                         d.get("layout") if d.get("layout") in ("Титульный", "Заголовок и текст") else "Заголовок и текст"))
-        else:
-            from docx import Document
-            if Path(f).suffix.lower() != ".docx":
-                raise UserError("Без ИИ слайды делаются только из .docx по заголовкам. Подключи ИИ в Настройках.")
-            d = Document(f)
-            cur = None
-            for p in d.paragraphs:
-                st = (p.style.name or "").lower()
-                if st.startswith(("heading", "заголовок", "title")) and p.text.strip():
-                    cur = SlideData(p.text.strip(), "")
-                    slides.append(cur)
-                elif p.text.strip() and cur is not None and len(cur.body.splitlines()) < 6:
-                    t = p.text.strip()
-                    cur.body += (t if len(t) < 140 else t[:137] + "…") + "\n"
-            if slides:
-                slides.insert(0, SlideData(Path(f).stem, "", layout="Титульный"))
+            if not slides:
+                ctx.log("ИИ не вернул слайды — собираю по заголовкам и абзацам.")
+        if not slides:
+            slides = _slides_without_ai(f, n)
         if not slides:
             raise UserError(f"{Path(f).name}: не нашёл заголовков для слайдов.")
         dst = ctx.out_path(f, " (презентация)", ".pptx")
@@ -592,6 +580,48 @@ def run_slides_from_doc(ctx: RunContext) -> list[str]:
         outs.append(str(dst))
         ctx.log(f"Готово: {dst.name}, слайдов {len(slides)}")
     return outs
+
+
+def _slides_without_ai(f: str, n: int = 10) -> list:
+    """Слайды без ИИ: по заголовкам документа, а если их нет — по абзацам (первое предложение — заголовок)."""
+    from .editors.slides import SlideData
+    from .textio import extract_text
+    ext = Path(f).suffix.lower()
+    paras: list[tuple[bool, str]] = []
+    if ext == ".docx":
+        from docx import Document
+        for p in Document(f).paragraphs:
+            st = (p.style.name or "").lower()
+            if p.text.strip():
+                paras.append((st.startswith(("heading", "заголовок", "title")), p.text.strip()))
+    else:
+        paras = [(False, t.strip()) for t in extract_text(f, limit=50000).split("\n") if t.strip()]
+    if not paras:
+        return []
+
+    def short(t: str) -> str:
+        return t if len(t) < 140 else t[:137] + "…"
+    slides: list = []
+    heads = sum(1 for h, _ in paras if h)
+    if heads >= 2:
+        cur = None
+        for is_h, t in paras:
+            if is_h:
+                cur = SlideData(t, "")
+                slides.append(cur)
+            elif cur is not None and len(cur.body.splitlines()) < 6:
+                cur.body += short(t) + "\n"
+    else:
+        body = [t for h, t in paras if not h]
+        per = max(1, min(5, -(-len(body) // max(1, n - 1))))
+        for i in range(0, len(body), per):
+            chunk = body[i:i + per]
+            first = re.split(r"(?<=[.!?])\s", chunk[0])[0]
+            title = first if len(first) < 70 else first[:67] + "…"
+            slides.append(SlideData(title, "\n".join(short(t) for t in chunk)))
+    title = next((t for h, t in paras if h), Path(f).stem)
+    slides.insert(0, SlideData(title, "", layout="Титульный"))
+    return slides[: max(2, n + 1)]
 
 
 def run_slides_from_table(ctx: RunContext) -> list[str]:

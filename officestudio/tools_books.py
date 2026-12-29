@@ -217,6 +217,18 @@ def read_text_doc(path: str) -> Book:
         b.chapters.append((t[:120], piece))
     if not b.chapters:
         raise UserError(f"{p.name}: текста не нашлось.")
+    if ext == ".docx":       # название и автор из свойств документа, иначе — заголовок первой главы
+        try:
+            from docx import Document
+            cp = Document(path).core_properties
+            if (cp.title or "").strip():
+                b.title = cp.title.strip()
+            elif len(b.chapters) == 1:
+                b.title = b.chapters[0][0] or b.title
+            if (cp.author or "").strip() and cp.author.strip().lower() not in ("python-docx", "user", "пользователь"):
+                b.author = cp.author.strip()
+        except Exception:
+            pass
     return b
 
 
