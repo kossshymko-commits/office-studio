@@ -409,6 +409,8 @@ class SlidesEditor(QMainWindow):
             a = QAction(t, self)
             a.triggered.connect(fn)
             tb.addAction(a)
+        from .. import share
+        share.editor_actions(self, tb, self._send_file)
         self.refresh_list()
         if files:
             self.open_file(files[0])
@@ -547,6 +549,13 @@ class SlidesEditor(QMainWindow):
         p = str(Path(tempfile.mkdtemp()) / "slides.pptx")
         build_pptx(self.slides, self.theme_box.currentText(), p, self.base)
         return p
+
+    def _send_file(self) -> str:
+        from .. import share
+        stem = Path(self.path or "Презентация").stem or "Презентация"
+        out = share.outgoing_path(stem + ".pptx")
+        build_pptx(self.slides, self.theme_box.currentText(), str(out), self.base)
+        return str(out)
 
     def to_pdf(self):
         from ..office_engine import to_pdf

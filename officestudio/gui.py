@@ -690,6 +690,15 @@ class ToolWindow(QMainWindow):
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(self.open_result)
         run_row.addWidget(self.open_btn)
+        from . import share
+        self.print_btn = QPushButton("🖨 Печать")
+        self.print_btn.setToolTip("Напечатать результат (или выбранные файлы) с выбором принтера")
+        self.print_btn.clicked.connect(lambda: share.print_files(self, self._share_files()))
+        run_row.addWidget(self.print_btn)
+        self.send_btn = QPushButton("📤 Отправить")
+        self.send_btn.setToolTip("Результат по почте, в Telegram, WhatsApp, ВКонтакте, Одноклассники")
+        self.send_btn.setMenu(share.send_menu(self, self._share_files, self._share_toast))
+        run_row.addWidget(self.send_btn)
         lay.addLayout(run_row)
         self.bar = QProgressBar()
         self.bar.setValue(0)
@@ -844,6 +853,10 @@ class ToolWindow(QMainWindow):
             self.main.refresh_recent()
             if outs:
                 self.main.toast(f"✔ {self.tool.title}: готово, файлов {len(outs)}")
+        acts, self.post_acts = list(getattr(self, "post_acts", []) or []), []
+        if outs and acts:
+            from . import share
+            QTimer.singleShot(700, lambda: share.after(self, self._share_files(), acts, self._share_toast))
 
     def on_fail(self, msg: str):
         from . import plus
@@ -852,6 +865,20 @@ class ToolWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         self.log("✖ " + msg)
         QMessageBox.warning(self, self.tool.title, msg.split("\n\n")[0])
+
+    def _share_files(self) -> list[str]:
+        """Что печатать и отправлять: результат, а если его ещё нет — выбранные файлы."""
+        outs = [o for o in self.outputs if Path(o).is_file()]
+        if not outs:
+            for o in self.outputs:
+                if Path(o).is_dir():
+                    outs += [str(x) for x in sorted(Path(o).iterdir()) if x.is_file()]
+        return outs or [f for f in self.files.paths() if Path(f).is_file()]
+
+    def _share_toast(self, text: str):
+        self.log(text)
+        if self.main:
+            self.main.toast(text)
 
     def open_result(self):
         if not self.outputs:
@@ -924,6 +951,14 @@ class ChatWindow(QMainWindow):
             b = QPushButton(text)
             b.clicked.connect(fn)
             top.addWidget(b)
+        from . import share
+        pb = QPushButton("🖨 Печать")
+        pb.setToolTip("Напечатать весь разговор с выбором принтера")
+        pb.clicked.connect(self.print_chat)
+        top.addWidget(pb)
+        sb = QPushButton("📤 Отправить ответ")
+        sb.setMenu(share.send_menu(self, self._answer_file))
+        top.addWidget(sb)
         lay.addLayout(top)
         split = QSplitter(Qt.Vertical)
         self.files = FileList()
@@ -957,6 +992,25 @@ class ChatWindow(QMainWindow):
     def add_files(self):
         paths, _ = QFileDialog.getOpenFileNames(self, "Файлы для чата")
         self.files.add_paths(paths)
+
+    def print_chat(self):
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        pr = QPrinter(QPrinter.HighResolution)
+        dlg = QPrintDialog(pr, self)
+        dlg.setWindowTitle("Печать — выбери принтер")
+        if dlg.exec() == QDialog.Accepted:
+            self.view.document().print_(pr)
+
+    def _answer_file(self) -> list[str]:
+        """Последний ответ ИИ в файл .txt — его и отправляем."""
+        from . import share
+        ans = next((m["content"] for m in reversed(self.history) if m.get("role") == "assistant"), "")
+        if not ans:
+            QMessageBox.information(self, APP_NAME, "Пока нечего отправлять: задай вопрос ИИ.")
+            return []
+        out = share.outgoing_path("Ответ ИИ.txt")
+        out.write_text(ans, encoding="utf-8")
+        return [str(out)]
 
     def clear_chat(self):
         self.history.clear()
@@ -1086,6 +1140,16 @@ class ChainWindow(QMainWindow):
         self.open_btn = QPushButton("📂 Открыть результат")
         self.open_btn.setEnabled(False)
         row.addWidget(self.open_btn)
+        from . import share
+        outs_fn = lambda: [o for o in self.outputs if Path(o).is_file()]
+        self.print_btn = QPushButton("🖨 Печать")
+        self.print_btn.setEnabled(False)
+        self.print_btn.clicked.connect(lambda: share.print_files(self, outs_fn()))
+        row.addWidget(self.print_btn)
+        self.send_btn = QPushButton("📤 Отправить")
+        self.send_btn.setEnabled(False)
+        self.send_btn.setMenu(share.send_menu(self, outs_fn, self.logbox.appendPlainText))
+        row.addWidget(self.send_btn)
         lay.addLayout(row)
         self.setCentralWidget(root)
         self.outputs: list[str] = []
@@ -1145,6 +1209,13 @@ class ChainWindow(QMainWindow):
         self.bar.setMaximum(1)
         self.bar.setValue(1)
         self.open_btn.setEnabled(bool(self.outputs))
+        self.print_btn.setEnabled(bool(self.outputs))
+        self.send_btn.setEnabled(bool(self.outputs))
+        acts, self.post_acts = list(getattr(self, "post_acts", []) or []), []
+        if self.outputs and acts:
+            from . import share
+            QTimer.singleShot(700, lambda: share.after(self, [o for o in self.outputs if Path(o).is_file()], acts,
+                                                       self.logbox.appendPlainText))
         self.logbox.appendPlainText(f"✔ Всё готово. Файлов: {len(self.outputs)}")
         for o in self.outputs[:30]:
             self.logbox.appendPlainText("   " + o)
@@ -2218,6 +2289,15 @@ class MainWindow(QMainWindow):
     # ----- главный ИИ
     def ai_global(self, text: str):
         files = self.ai_files.paths()
+        from . import share
+        acts = share.intents(text)
+        if files and acts and not share.strip_intents(text):
+            # просьба только «распечатай / отправь» — делаем это с самими файлами, без лишних окон
+            self.aibar.say("✔ " + ", ".join({"print": "Печатаю", "email": "Готовлю письмо", "menu": "Выбери, куда отправить"}
+                                            .get(a, "Отправляю") for a in acts))
+            share.after(self, files, acts, self.toast)
+            return
+        self._post_acts = acts
         if not ai.is_configured():
             from . import router
             score, t = router.best(text, files)
@@ -2232,7 +2312,8 @@ class MainWindow(QMainWindow):
         self.aibar.say("✨ ИИ думает, какая функция нужна…")
         unbuilt = ", ".join(f"{g.title} (этап {g.stage})" for g in GROUPS
                             if not any(t.group == g.gid for t in TOOLS.values()) and g.stage > 1)
-        w = Worker(ai.plan_chain, files, text, unbuilt)
+        plan_text = text + (" (печать и отправку программа сделает сама после, это не шаг плана)" if acts else "")
+        w = Worker(ai.plan_chain, files, plan_text, unbuilt)
         w.done.connect(lambda res: self._global_done(res, files, text))
         w.failed.connect(lambda m: (self.aibar.busy(False), self.aibar.say("✖ " + m.split("\n\n")[0])))
         self._ai_w = w
@@ -2249,9 +2330,12 @@ class MainWindow(QMainWindow):
             self.aibar.say("ИИ не понял, какой инструмент нужен. Попробуй сказать иначе или выбери плитку.")
             return
         say = str(res.get("say", "") or "")
+        post = list(getattr(self, "_post_acts", []) or [])
+        self._post_acts = []
         if len(steps) > 1:
             self.aibar.say("✔ " + say)
             w = ChainWindow({**res, "steps": steps}, files, self)
+            w.post_acts = post
             w.show()
             self.windows.append(w)
             return
@@ -2262,6 +2346,7 @@ class MainWindow(QMainWindow):
             return
         self.aibar.say(f"✔ {say or 'Открыл «' + t.title + '»'}")
         if isinstance(win, ToolWindow):
+            win.post_acts = post
             params = coerce_params(t, {**win.form.values(), **(st.get("params") or {})})
             win.form.set_values(params)
             win.aibar.edit.setText(text)
@@ -2360,6 +2445,22 @@ def selftest() -> int:
         assert outs and Path(outs[0]).exists()
         from . import router
         assert router.best("сожми пдф", ["a.pdf"])[1].tid == "pdf_compress"
+        # печать (в PDF-принтер, без окна) и понимание «распечатай / отправь»
+        from . import share
+        from PySide6.QtPrintSupport import QPrinter
+        app = QApplication.instance() or QApplication(["selftest"])
+        pr = QPrinter(QPrinter.HighResolution)
+        pr.setOutputFormat(QPrinter.PdfFormat)
+        pr.setOutputFileName(str(d / "printed.pdf"))
+        (d / "note.txt").write_text("Проверка печати\nвторая строка", encoding="utf-8")
+        assert share.print_files(None, [str(d / "t.pdf"), str(d / "note.txt")], printer=pr), "print"
+        with pymupdf.open(d / "printed.pdf") as pd_:
+            assert pd_.page_count >= 2, "print pages"
+        assert share.intents("сожми и отправь на почту") == ["email"]
+        assert share.intents("распечатай") == ["print"] and not share.strip_intents("распечатай")
+        assert share.intents("поставь печать на документ") == []
+        assert share.intents("скинь в телеграм") == ["telegram"]
+        del app
     return 0
 
 

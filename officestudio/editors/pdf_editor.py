@@ -235,6 +235,8 @@ class PdfEditor(QMainWindow):
             a.triggered.connect(fn)
             a.setShortcut(sc)
             t.addAction(a)
+        from .. import share
+        share.editor_actions(self, t, self._send_file)
         t.addSeparator()
         for text, fn in (("◀", lambda: self.go_page(self.page_i - 1)), ("▶", lambda: self.go_page(self.page_i + 1)),
                          ("－", lambda: self.set_zoom(-0.25)), ("＋", lambda: self.set_zoom(0.25))):
@@ -568,6 +570,16 @@ class PdfEditor(QMainWindow):
 
     def save(self):
         self.save_as()
+
+    def _send_file(self) -> str:
+        if not self.need_doc():
+            return ""
+        if not self.modified and self.path and Path(self.path).exists():
+            return self.path
+        from .. import share
+        out = share.outgoing_path(Path(self.path).stem + ".pdf")
+        self.doc.save(str(out), garbage=3, deflate=True)
+        return str(out)
 
     def save_as(self) -> bool:
         if not self.need_doc():

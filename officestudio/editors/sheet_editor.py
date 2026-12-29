@@ -357,6 +357,8 @@ class SheetEditor(QMainWindow):
         self._act(t, "💾 Сохранить", self.save, "Ctrl+S")
         self._act(t, "Сохранить как…", self.save_as, "Ctrl+Shift+S")
         self._act(t, "📕 В PDF", self.export_pdf)
+        from .. import share
+        share.editor_actions(self, t, self._send_file, print_fn=self.print_sheet)
         t.addSeparator()
         self._act(t, "↶", self.undo, "Ctrl+Z", "Отменить")
         self._act(t, "↷", self.redo, "Ctrl+Y", "Повторить")
@@ -960,6 +962,42 @@ class SheetEditor(QMainWindow):
         push_recent("recent_outputs", [p])
         self.statusBar().showMessage(f"Сохранено: {p}", 5000)
         return True
+
+    def _send_file(self) -> str:
+        if self.path and not self.modified and Path(self.path).exists():
+            return self.path
+        from .. import share
+        stem = Path(self.path or getattr(self, "opened_from", "") or "Таблица").stem or "Таблица"
+        out = share.outgoing_path(stem + ".xlsx")
+        save_book(self.book, str(out))
+        return str(out)
+
+    def _sheet_html(self) -> str:
+        import html as _h
+        rows, cols = self.sh.used()
+        out = ["<table border='1' cellspacing='0' cellpadding='3' style='border-collapse:collapse;font-size:9pt'>"]
+        for r in range(rows):
+            out.append("<tr>" + "".join(f"<td>{_h.escape(fmt_value(self.book.value(self.sh.name, r, c), self.sh.styles.get((r, c), {}).get('fmt')))}</td>" for c in range(cols))
+                       + "</tr>")
+        out.append("</table>")
+        return "".join(out)
+
+    def print_sheet(self):
+        """Печать с выбором принтера. С Excel/LibreOffice — точно как в таблице, иначе простой сеткой."""
+        from .. import share
+        from ..office_engine import find_soffice, has_ms_office
+        if has_ms_office("Excel.Application") or find_soffice():
+            share.print_files(self, [self._send_file()])
+            return
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        pr = QPrinter(QPrinter.HighResolution)
+        dlg = QPrintDialog(pr, self)
+        dlg.setWindowTitle("Печать — выбери принтер")
+        if dlg.exec() == QPrintDialog.Accepted:
+            d = QTextDocument()
+            d.setHtml(self._sheet_html())
+            d.print_(pr)
 
     def export_pdf(self, target: str | None = None) -> bool:
         from ..office_engine import find_soffice, has_ms_office, to_pdf

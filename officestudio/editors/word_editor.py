@@ -162,6 +162,8 @@ class WordEditor(QMainWindow):
         self._act(t1, "Сохранить как…", self.save_as, "Ctrl+Shift+S")
         self._act(t1, "📕 В PDF", self.export_pdf)
         self._act(t1, "🖨 Печать", self.print_doc, "Ctrl+P")
+        from .. import share
+        share.editor_actions(self, t1, self._send_file, print_fn=False)
         t1.addSeparator()
         self._act(t1, "↶", self.ed.undo, "Ctrl+Z", "Отменить")
         self._act(t1, "↷", self.ed.redo, "Ctrl+Y", "Повторить")
@@ -600,9 +602,22 @@ class WordEditor(QMainWindow):
     def print_doc(self):
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         pr = QPrinter(QPrinter.HighResolution)
+        pr.setDocName(Path(self.path).name if self.path else "Документ")
         dlg = QPrintDialog(pr, self)
+        dlg.setWindowTitle("Печать — выбери принтер")
         if dlg.exec() == QDialog.Accepted:
             self.ed.document().print_(pr)
+
+    def _send_file(self) -> str:
+        """Файл для отправки: сохранённый документ или свежая копия текущего текста."""
+        if self.path and not self.ed.document().isModified() and Path(self.path).exists():
+            return self.path
+        from .. import share
+        stem = Path(self.path or getattr(self, "opened_from", "") or "Документ").stem or "Документ"
+        out = share.outgoing_path(stem + ".docx")
+        docx_io.save_docx(self.ed.document(), str(out), self.header_text, self.footer_text, self.page_numbers,
+                          self.ed.document().defaultFont().family(), self.ed.document().defaultFont().pointSizeF())
+        return str(out)
 
     # ------------------------------------------------------------ ИИ
     def _ai_prompt(self, request: str) -> tuple[str, str]:
