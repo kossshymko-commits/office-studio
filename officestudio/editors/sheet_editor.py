@@ -946,6 +946,11 @@ class SheetEditor(QMainWindow):
 
     def write(self, p: str) -> bool:
         try:
+            from ..history import snapshot
+            snapshot(p, "перед сохранением")
+        except Exception:
+            pass
+        try:
             if Path(p).suffix.lower() == ".csv":
                 rows, cols = self.sh.used()
                 with open(p, "w", newline="", encoding="utf-8-sig") as fh:

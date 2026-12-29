@@ -330,6 +330,7 @@ def plan_for_tool(tool: Tool, files: list[str], request: str, current: dict) -> 
         from . import router
         for k, v in router.guess_params(tool, request).items():
             res["params"].setdefault(k, v)
+        res["params"].update(router.strength_params(tool, request))
     if res.get("switch_tool") and res["switch_tool"] not in TOOLS:
         res.pop("switch_tool")
     return res
@@ -405,6 +406,7 @@ def plan_chain(files: list[str], request: str, unbuilt: str) -> dict:
     for st in res.get("steps") or []:
         for k, v in router.guess_params(TOOLS[st["tool"]], request).items():
             st["params"].setdefault(k, v)
+        st["params"].update(router.strength_params(TOOLS[st["tool"]], request))
     if not res.get("steps") and not res.get("answer"):
         # ИИ не справился — подбираем инструмент сами по словам
         score, t = router.best(request, files)

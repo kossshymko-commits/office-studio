@@ -30,7 +30,25 @@ SYN = {
     "фото": "картинки фото изображ", "таблиц": "таблица excel", "письм": "письмо", "рассылк": "рассылка",
     "слайд": "слайд презентац", "видео": "видео mp4", "отредакт": "редактор", "редакт": "редактор",
     "закраш": "скрыть зачерн", "скрой": "скрыть зачерн", "зачерк": "скрыть зачерн",
+    "переимен": "переименование имена", "назов": "переименование имена", "имена": "переименование имена",
+    "дубл": "дубли одинаковые", "копии": "дубли одинаковые", "одинаков": "дубли одинаковый",
+    "разлож": "разложить папкам порядок", "порядок": "разложить порядок", "рассорт": "разложить порядок",
+    "архив": "архив zip упаковать", "заархив": "архив zip упаковать", "упаку": "архив упаковать", "зип": "zip архив",
+    "распаку": "распаковать архив", "разархив": "распаковать архив", "rar": "распаковать rar", "рар": "распаковать rar",
+    "зашифр": "зашифровать шифрование", "шифр": "зашифровать", "расшифр": "расшифровать",
+    "удали навсегда": "удалить навсегда", "сотри": "удалить навсегда стереть", "уничтож": "удалить навсегда",
+    "метадан": "метаданные скрытые", "exif": "метаданные exif", "gps": "метаданные gps",
+    "сравн": "сравнить разница", "разниц": "сравнить разница", "отлич": "сравнить разница", "изменени": "сравнить изменения",
+    "посчит": "подсчёт слов", "сколько слов": "подсчёт слов", "символ": "подсчёт символов знаков", "знак": "подсчёт знаков",
+    "плагиат": "одинаковый текст совпадения", "уникальн": "одинаковый совпадения",
+    "почист": "почистить таблицу", "очист": "почистить очистить", "json": "json данные", "xml": "xml данные",
+    "csv": "csv данные", "сайт": "сайта страницы", "найди": "поиск найти", "поиск": "поиск найти", "где": "поиск найти",
+    "отмен": "отменить откат история", "верни": "откат вернуть история", "версии": "версии история",
+    "очеред": "очередь пакетно", "всю папку": "очередь пакетно папку",
+    "обреж": "обрезать кадрировать", "кадрир": "обрезать кадрировать", "убер": "снять убрать удалить",
 }
+# общие глаголы почти ничего не говорят о функции: «поставь печать» — про печать, а не про «поставить пароль»
+GENERIC = ("постав", "добав", "удали", "удалит", "убери", "убрат", "сделай", "сделат", "нужн", "хочу")
 
 STOP = set("и в во на с со к ко по из за для от до у о об а но или же ли бы не это мне меня мой моя мои мою "
            "сделай сделать пожалуйста надо нужно хочу можно файл файлы файла документ документы этот эти этого "
@@ -63,28 +81,40 @@ def accepts(t: Tool, files: list[str]) -> bool:
     return any(e in ins for e in _exts(files)) or any(Path(f).is_dir() for f in files)
 
 
+def _idf(k6: str, hays: list[str]) -> float:
+    """Редкое слово («метаданные») важнее частого («удалить», «файл»)."""
+    import math
+    df = sum(1 for h in hays if k6 in h)
+    return min(2.0, 0.5 + math.log(len(hays) / max(1, df)) / 2)
+
+
 def rank(text: str, files: list[str] | None = None, limit: int = 12) -> list[tuple[float, Tool]]:
     files = files or []
     words = _words(text)
     out = []
+    hays = [_hay(t) for t in TOOLS.values()] or [""]
     for t in TOOLS.values():
         hay = _hay(t)
         title = t.title.lower()
         score = 0.0
-        for w in words:
+        for wi, w in enumerate(words):
             keys = [w] + [v for k, vs in SYN.items() if w.startswith(k) for v in vs.split()]
             hit = 0.0
-            for k in keys:
+            for ki, k in enumerate(keys):
                 k6 = _norm(k)
                 if len(k6) < 2:
                     continue
+                near = (1.0 if ki <= 1 else 0.8) * _idf(k6, hays)   # само слово и главный синоним важнее
                 if k6 in title:
-                    hit = max(hit, 3.0)
+                    hit = max(hit, 3.0 * near)
                 elif k6 in hay:
-                    hit = max(hit, 1.5)
+                    hit = max(hit, 1.5 * near)
+            if w.startswith(GENERIC):
+                hit *= 0.35
             score += hit
         if files:
-            score += 2.0 if accepts(t, files) else -4.0
+            ok = accepts(t, files)
+            score += (2.0 + (1.0 if t.inputs != "*" else 0.0)) if ok else -4.0
         # «из ворда в пдф»: формат источника и результата в названии
         if "pdf" in " ".join(words) and "pdf" in title:
             score += 0.5
@@ -95,7 +125,7 @@ def rank(text: str, files: list[str] | None = None, limit: int = 12) -> list[tup
 
 def best(text: str, files: list[str] | None = None) -> tuple[float, Tool | None]:
     r = rank(text, files, 1)
-    return (r[0][0], r[0][1]) if r and r[0][0] > 2.5 else (0.0, None)
+    return (r[0][0], r[0][1]) if r and r[0][0] > 3.0 else (0.0, None)
 
 
 def guess_params(t: Tool, text: str) -> dict:
@@ -108,6 +138,8 @@ def guess_params(t: Tool, text: str) -> dict:
         # «поставь пароль» — новый пароль; «сними/открой/файл с паролем» — пароль от уже защищённого файла
         if "new_password" in keys:
             out["new_password"] = m.group(1)
+        elif "password2" in keys:                       # «зашифруй паролем 1234»
+            out["password"] = out["password2"] = m.group(1)
         elif "password" in keys and re.search(r"сним|убер|убра|откр|пароль от|с паролем|защищ|под паролем", low):
             out["password"] = m.group(1)
     m = re.search(r"(?:страниц[аыу]?|стр\.?)\s*([\d][\d\s,\-–]*)", low)
@@ -122,10 +154,33 @@ def guess_params(t: Tool, text: str) -> dict:
                 c_low = c.lower()
                 if len(c_low) >= 3 and re.search(r"(?<![a-zа-яё])" + re.escape(c_low) + r"(?![a-zа-яё])", low):
                     out.setdefault(k, c)
+    for k, v in strength_params(t, text).items():
+        out.setdefault(k, v)
     if "text" in keys and t.group == "pdf":
         m = re.search(r"[«\"]([^»\"]{1,60})[»\"]", text)
         if m:
             out["text"] = m.group(1)
+    return out
+
+
+def strength_params(t: Tool, text: str) -> dict:
+    """«Посильнее», «максимально» → самый сильный вариант; «чуть-чуть», «слегка» → самый мягкий.
+    Это слова человека, поэтому они важнее выбора ИИ."""
+    low = text.lower()
+    out: dict = {}
+    strong = re.search(r"посильн|сильн|максимал|по максимуму|макс\b|как можно меньше|очень сильно", low)
+    soft = re.search(r"слегка|чуть|немного|немножко|легонько|без потери|не сильно", low)
+    if not (strong or soft):
+        return out
+    for p in t.params:
+        if p.kind != "choice":
+            continue
+        hi = [c for c in p.choices if re.search(r"сильн|максим|макс", c.lower())]
+        lo = [c for c in p.choices if re.search(r"слаб|лёгк|легк|минимал|мягк", c.lower())]
+        if strong and hi:
+            out[p.key] = hi[0]
+        elif soft and lo:
+            out[p.key] = lo[0]
     return out
 
 

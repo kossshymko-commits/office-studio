@@ -590,6 +590,12 @@ class PdfEditor(QMainWindow):
         if not p:
             return False
         try:
+            if Path(p).exists():
+                try:
+                    from ..history import snapshot
+                    snapshot(p, "перед сохранением")
+                except Exception:
+                    pass
             if Path(p).resolve() == Path(self.path).resolve():
                 data = self.doc.tobytes(garbage=3, deflate=True)
                 self.doc.close()

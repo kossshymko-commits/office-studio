@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 APP_NAME = "Office Studio"
-APP_VERSION = "3.1.0"
+APP_VERSION = "4.0.0"
 
 # ---------------------------------------------------------------- пути
 
@@ -172,6 +172,7 @@ class Tool:
     window: str = "standard"  # standard | chat | custom
     keywords: str = ""
     factory: Callable[..., Any] | None = None  # для своих окон (редакторы): factory(files, main) -> окно
+    confirm: str = ""         # если не пусто — перед запуском спросить человека (необратимые действия)
 
     def accepts(self, path: str) -> bool:
         if self.inputs == "*":
@@ -223,6 +224,7 @@ class RunContext:
     log: Callable[[str], None] = print
     progress_cb: Callable[[int, int], None] = lambda a, b: None
     cancel_event: threading.Event = field(default_factory=threading.Event)
+    moves: list = field(default_factory=list)   # (откуда, куда) — для отката переименований и раскладки
 
     def p(self, key: str, default: Any = None) -> Any:
         v = self.params.get(key, default)

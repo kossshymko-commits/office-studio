@@ -1082,6 +1082,459 @@ def anim_pdfedit(p, r, t):
     p.drawLine(QPointF(pen_x, y1 - 2), QPointF(pen_x + 12, y1 - 18))
 
 
+
+# ============================================================== этап 4: файлы, сравнение, данные, поиск, история
+
+def _txt(p, rect: QRectF, text: str, size: float = 11, col=QColor("white"), bold=True, align=Qt.AlignCenter):
+    f = QFont("Segoe UI", 1)
+    f.setPixelSize(int(size))
+    f.setBold(bold)
+    p.setFont(f)
+    p.setPen(col)
+    p.drawText(rect, align, text)
+
+
+def _folder(p, r: QRectF, col: QColor):
+    p.setPen(Qt.NoPen)
+    p.setBrush(col.darker(115))
+    p.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * 0.45, r.height() * 0.3), 3, 3)
+    p.setBrush(col)
+    p.drawRoundedRect(QRectF(r.left(), r.top() + r.height() * 0.15, r.width(), r.height() * 0.85), 4, 4)
+
+
+def _grid(p, g: QRectF, rows: int, cols: int, bg=QColor("#f8fafc"), line=QColor("#cbd5e1")):
+    p.setPen(Qt.NoPen)
+    p.setBrush(bg)
+    p.drawRoundedRect(g, 4, 4)
+    p.setPen(QPen(line, 1))
+    for i in range(1, rows):
+        y = g.top() + i * g.height() / rows
+        p.drawLine(QPointF(g.left(), y), QPointF(g.right(), y))
+    for j in range(1, cols):
+        x = g.left() + j * g.width() / cols
+        p.drawLine(QPointF(x, g.top()), QPointF(x, g.bottom()))
+
+
+def _cell(g: QRectF, rows: int, cols: int, r_: int, c_: int) -> QRectF:
+    w, h = g.width() / cols, g.height() / rows
+    return QRectF(g.left() + c_ * w + 1, g.top() + r_ * h + 1, w - 2, h - 2)
+
+
+def anim_rename(p, r, t):
+    """Имена файлов по очереди превращаются в «Отпуск_001, 002…»."""
+    cx, cy = r.center().x(), r.center().y()
+    W, h = r.height() * 1.25, r.height() * 0.17
+    k = _cycle(t, 3.0)
+    for i in range(3):
+        y = cy - h * 1.8 + i * h * 1.3
+        row = QRectF(cx - W / 2, y, W, h)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 40))
+        p.drawRoundedRect(row, 4, 4)
+        p.setBrush(VIOLET)
+        p.drawRoundedRect(QRectF(row.left() + 4, row.top() + 3, h - 6, h - 6), 2, 2)
+        done = k > 0.2 + i * 0.22
+        name = f"Отпуск_{i + 1:03d}.jpg" if done else ["IMG_4821.JPG", "photo (3).jpg", "Без имени.jpg"][i]
+        _txt(p, QRectF(row.left() + h + 2, row.top(), W - h - 4, h), name, h * 0.62,
+             QColor("#bbf7d0") if done else QColor(255, 255, 255, 220), bold=done, align=Qt.AlignVCenter | Qt.AlignLeft)
+
+
+def anim_dupes(p, r, t):
+    """Две одинаковые фотографии, одна отъезжает в «Дубли»."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.42
+    k = _ease(_cycle(t, 2.6) * 1.5)
+    _photo(p, QRectF(cx - s * 1.25, cy - s * 0.4, s, s * 0.8))
+    p.save()
+    p.setOpacity(1 - 0.6 * k)
+    _photo(p, QRectF(cx - s * 0.2 + k * s * 0.55, cy - s * 0.4 + k * s * 0.35, s * (1 - 0.35 * k), s * 0.8 * (1 - 0.35 * k)))
+    p.restore()
+    _badge(p, QPointF(cx - s * 0.2 + s * 0.5, cy - s * 0.55), "=", RED, 12)
+    _folder(p, QRectF(cx + s * 0.75, cy + s * 0.05, s * 0.6, s * 0.48), ORANGE)
+
+
+def anim_sort(p, r, t):
+    """Файлы разлетаются по цветным папкам."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.3
+    cols = [BLUE, GREEN, RED]
+    for i, c in enumerate(cols):
+        _folder(p, QRectF(cx - s * 1.9 + i * s * 1.35, cy + s * 0.35, s * 1.05, s * 0.8), c)
+    for i in range(3):
+        u = _ease(_cycle(t + i * 0.45, 1.35))
+        sx, sy = cx - s * 0.25, cy - s * 1.35
+        tx, ty = cx - s * 1.9 + i * s * 1.35 + s * 0.3, cy + s * 0.5
+        x, y = sx + (tx - sx) * u, sy + (ty - sy) * u - math.sin(u * math.pi) * s * 0.5
+        p.setOpacity(1 - 0.7 * max(0, u - 0.7) / 0.3)
+        _page(p, QRectF(x, y, s * 0.45, s * 0.6), cols[i].lighter(115), lines=0)
+        p.setOpacity(1)
+
+
+def anim_zip(p, r, t, unpack=False):
+    """Листы влетают в коробку-архив (или вылетают из неё)."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.4
+    box = QRectF(cx - s * 0.75, cy - s * 0.1, s * 1.5, s * 0.95)
+    for i in range(3):
+        u = _cycle(t + i * 0.5, 1.5)
+        u = 1 - u if unpack else u
+        x = cx - s * 1.6 + i * s * 1.1 + (cx - s * 0.2 - (cx - s * 1.6 + i * s * 1.1)) * _ease(u)
+        y = cy - s * 1.2 + (s * 1.1) * _ease(u)
+        p.setOpacity(1 - _ease(max(0, u - 0.75) / 0.25))
+        _page(p, QRectF(x, y, s * 0.42, s * 0.55), [BLUE, GREEN, RED][i], lines=0)
+    p.setOpacity(1)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#a16207"))
+    p.drawRoundedRect(box, 5, 5)
+    p.setBrush(QColor("#ca8a04"))
+    p.drawRect(QRectF(box.left(), box.top(), box.width(), box.height() * 0.22))
+    p.setBrush(QColor("#e5e7eb"))
+    for k in range(5):
+        p.drawRect(QRectF(cx - 3, box.top() + 4 + k * box.height() * 0.17, 6, box.height() * 0.09))
+    _badge(p, QPointF(box.center().x(), box.bottom() - 9), "ZIP", QColor("#713f12"), 10)
+
+
+def anim_unzip(p, r, t):
+    anim_zip(p, r, t, unpack=True)
+
+
+def anim_encrypt(p, r, t):
+    """Текст файла превращается в «шум», сверху замок."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.66
+    page = QRectF(cx - ph * 0.55, cy - ph / 2, ph * 0.72, ph)
+    _page(p, page, BLUE, lines=0)
+    k = _ease((math.sin(t * 1.5) + 1) / 2)
+    import random
+    rnd = random.Random(int(t * 6))
+    for i in range(5):
+        y = page.top() + page.height() * (0.3 + i * 0.12)
+        txt = "".join(rnd.choice("01#%&@$*") for _ in range(7)) if k > 0.5 else ["Договор", "сумма 5000", "паспорт",
+                                                                                "адрес", "телефон"][i]
+        _txt(p, QRectF(page.left() + 4, y - 6, page.width() - 6, 12), txt, 9, QColor(255, 255, 255, 230), False,
+             Qt.AlignLeft | Qt.AlignVCenter)
+    p.save()
+    p.translate(ph * 0.55, -ph * 0.05)
+    p.scale(0.7, 0.7)
+    p.translate(cx * (1 / 0.7 - 1), cy * (1 / 0.7 - 1))
+    anim_lock(p, r, t if k > 0.5 else 0.0)
+    p.restore()
+
+
+def anim_decrypt(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.66
+    k = _ease((math.sin(t * 1.5) + 1) / 2)
+    page = QRectF(cx - ph * 0.1, cy - ph / 2, ph * 0.72, ph)
+    p.setOpacity(0.35 + 0.65 * k)
+    _page(p, page, BLUE)
+    p.setOpacity(1)
+    p.save()
+    p.translate(cx - ph * 0.45, cy)
+    p.scale(0.7, 0.7)
+    p.translate(-cx, -cy)
+    anim_lock(p, r, t, unlock=True)
+    p.restore()
+
+
+def anim_shred(p, r, t):
+    """Лист проходит через шредер и рассыпается полосками."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.55
+    u = _cycle(t, 2.4)
+    top = cy - ph * 1.1 + ph * 1.1 * _ease(u * 1.4)
+    mid = cy + ph * 0.05
+    p.save()
+    p.setClipRect(QRectF(r.left(), r.top(), r.width(), mid - r.top()))
+    _page(p, QRectF(cx - ph * 0.36, top, ph * 0.72, ph), BLUE)
+    p.restore()
+    cut = max(0.0, top + ph - mid)
+    p.setPen(Qt.NoPen)
+    for i in range(6):
+        x = cx - ph * 0.36 + i * ph * 0.72 / 6
+        wob = math.sin(t * 9 + i) * 1.5
+        p.setBrush(BLUE.lighter(110 + i * 4))
+        p.drawRect(QRectF(x + wob, mid + 4, ph * 0.72 / 6 - 2, min(cut, ph * 0.6)))
+    p.setBrush(QColor("#334155"))
+    p.drawRoundedRect(QRectF(cx - ph * 0.55, mid - 6, ph * 1.1, 12), 4, 4)
+    p.setBrush(RED)
+    p.drawEllipse(QPointF(cx + ph * 0.45, mid), 3, 3)
+
+
+def anim_metaclean(p, r, t):
+    """С фото стираются «скрытые» метки: GPS, камера, автор."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.62
+    ph = QRectF(cx - s * 0.75, cy - s * 0.48, s * 1.1, s * 0.8)
+    _photo(p, ph)
+    tags = ["📍 GPS", "📷 Canon", "👤 автор"]
+    u = _cycle(t, 3.0)
+    for i, tg in enumerate(tags):
+        gone = u > 0.25 + i * 0.2
+        y = ph.top() + 4 + i * 15
+        if gone:
+            continue
+        _badge(p, QPointF(ph.right() + 14, y + 7), tg, QColor(15, 23, 42, 210), 10)
+    sx = ph.right() + 14 + math.sin(t * 7) * 14
+    sy = ph.top() + 4 + min(2, int((u - 0.2) / 0.2)) * 15 + 7
+    if 0.2 < u < 0.85:
+        f = QFont("Segoe UI Emoji")
+        f.setPixelSize(16)
+        p.setFont(f)
+        p.setPen(QColor("white"))
+        p.drawText(QPointF(sx - 8, sy + 6), "🧽")
+
+
+def anim_compare(p, r, t):
+    """Две страницы рядом: в правой загораются зелёные и красные правки."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.66
+    a = QRectF(cx - ph * 0.8, cy - ph / 2, ph * 0.66, ph)
+    b = QRectF(cx + ph * 0.14, cy - ph / 2, ph * 0.66, ph)
+    for rr in (a, b):
+        _page(p, rr, QColor("#f8fafc"), lines=0)
+    k = _cycle(t, 2.8)
+    p.setPen(Qt.NoPen)
+    for i in range(5):
+        y = a.top() + a.height() * (0.2 + i * 0.14)
+        for rr, j in ((a, 0), (b, 1)):
+            w = rr.width() * (0.7 if i % 2 else 0.55)
+            col = QColor("#cbd5e1")
+            if j == 1 and i == 1 and k > 0.25:
+                col = GREEN
+            if j == 1 and i == 3 and k > 0.5:
+                col = RED
+            p.setBrush(col)
+            p.drawRoundedRect(QRectF(rr.left() + rr.width() * 0.12, y, w, rr.height() * 0.06), 2, 2)
+    if k > 0.5:
+        p.setPen(QPen(RED.darker(130), 1.5))
+        y = b.top() + b.height() * (0.2 + 3 * 0.14) + b.height() * 0.03
+        p.drawLine(QPointF(b.left() + b.width() * 0.1, y), QPointF(b.left() + b.width() * 0.8, y))
+    _txt(p, QRectF(cx - 12, cy - 10, 24, 20), "⇄", 16)
+
+
+def anim_compare_sheet(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 1.15, r.height() * 0.66
+    g = QRectF(cx - W / 2, cy - H / 2, W, H)
+    _grid(p, g, 4, 5)
+    k = _cycle(t, 3.0)
+    marks = [(1, 2, QColor("#fde047"), 0.15), (2, 4, QColor("#fde047"), 0.35), (3, 0, GREEN, 0.55)]
+    p.setPen(Qt.NoPen)
+    for rr_, cc_, col, at in marks:
+        if k > at:
+            p.setBrush(col)
+            p.drawRect(_cell(g, 4, 5, rr_, cc_) if rr_ != 3 else QRectF(g.left() + 1, _cell(g, 4, 5, 3, 0).top(),
+                                                                         g.width() - 2, g.height() / 4 - 2))
+    if k > 0.75:
+        p.setBrush(QColor(254, 202, 202))
+        c = _cell(g, 4, 5, 1, 2)
+        _badge(p, QPointF(c.center().x(), c.top() - 9), "было 5000", QColor(15, 23, 42, 220), 9)
+
+
+def anim_wordcount(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.62
+    page = QRectF(cx - ph * 0.85, cy - ph / 2, ph * 0.72, ph)
+    _page(p, page, BLUE)
+    n = int(1200 + 1800 * _ease(_cycle(t, 3.0)))
+    _txt(p, QRectF(cx - ph * 0.05, cy - ph * 0.42, ph * 1.0, ph * 0.38), f"{n:,}".replace(",", " "), ph * 0.28)
+    _txt(p, QRectF(cx - ph * 0.05, cy - ph * 0.02, ph * 1.0, ph * 0.2), "слов", ph * 0.16, QColor(255, 255, 255, 200), False)
+    _txt(p, QRectF(cx - ph * 0.05, cy + ph * 0.2, ph * 1.0, ph * 0.2), f"⏱ {n // 180} мин", ph * 0.15, QColor("#bbf7d0"))
+
+
+def anim_similar(p, r, t):
+    """Одинаковые куски в двух текстах соединяются линиями."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.62
+    a = QRectF(cx - ph * 0.85, cy - ph / 2, ph * 0.62, ph)
+    b = QRectF(cx + ph * 0.23, cy - ph / 2, ph * 0.62, ph)
+    _page(p, a, VIOLET, lines=0)
+    _page(p, b, TEAL, lines=0)
+    k = (math.sin(t * 2) + 1) / 2
+    p.setPen(Qt.NoPen)
+    pairs = [(0, 2), (2, 0), (3, 3)]
+    for i in range(5):
+        for rr in (a, b):
+            p.setBrush(QColor(255, 255, 255, 120))
+            p.drawRoundedRect(QRectF(rr.left() + 6, rr.top() + rr.height() * (0.25 + i * 0.13), rr.width() - 14, 4), 2, 2)
+    for ia, ib in pairs:
+        ya = a.top() + a.height() * (0.25 + ia * 0.13) + 2
+        yb = b.top() + b.height() * (0.25 + ib * 0.13) + 2
+        p.setBrush(QColor("#fde047"))
+        p.drawRoundedRect(QRectF(a.left() + 6, ya - 2, a.width() - 14, 4), 2, 2)
+        p.drawRoundedRect(QRectF(b.left() + 6, yb - 2, b.width() - 14, 4), 2, 2)
+        p.setPen(QPen(QColor(253, 224, 71, int(80 + 175 * k)), 1.5, Qt.DashLine))
+        p.drawLine(QPointF(a.right() - 6, ya), QPointF(b.left() + 6, yb))
+        p.setPen(Qt.NoPen)
+    _badge(p, QPointF(cx, r.bottom() - 8), "совпадает 63%", RED.darker(110), 10)
+
+
+def anim_clean(p, r, t):
+    """Метла проходит по таблице: мусорные ячейки исчезают."""
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 1.15, r.height() * 0.66
+    g = QRectF(cx - W / 2, cy - H / 2, W, H)
+    _grid(p, g, 5, 4)
+    u = _cycle(t, 2.6)
+    bx = g.left() + g.width() * min(1.0, u * 1.3)
+    p.setPen(Qt.NoPen)
+    for rr_, cc_ in ((1, 1), (2, 3), (3, 0), (4, 2)):
+        c = _cell(g, 5, 4, rr_, cc_)
+        if c.center().x() > bx:
+            p.setBrush(QColor("#fca5a5"))
+            p.drawRect(c)
+            _txt(p, c, "  ", 8)
+    p.setBrush(QColor("#a16207"))
+    p.drawRect(QRectF(bx - 2, g.top() - 14, 4, g.height() * 0.6))
+    p.setBrush(QColor("#facc15"))
+    p.drawRoundedRect(QRectF(bx - 10, g.top() + g.height() * 0.45 - 14, 20, 16), 3, 3)
+
+
+def anim_tmerge(p, r, t):
+    """Три маленькие таблицы съезжаются в одну большую."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.3
+    k = _ease((math.sin(t * 1.4) + 1) / 2)
+    cols = [GREEN, BLUE, ORANGE]
+    for i, c in enumerate(cols):
+        sx = cx - s * 1.9 + i * s * 1.3
+        x = sx + (cx - s * 0.6 - sx) * k
+        y = cy - s * 0.9 + (cy - s * 0.9 + i * s * 0.6 - (cy - s * 0.9)) * k
+        g = QRectF(x, y, s * 1.2, s * 0.6 if k > 0.5 else s * 0.9)
+        _grid(p, g, 2, 3, c.lighter(160), c)
+
+
+def anim_tsplit(p, r, t):
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.3
+    k = _ease((math.sin(t * 1.4) + 1) / 2)
+    cols = [GREEN, BLUE, ORANGE]
+    for i, c in enumerate(cols):
+        tx = cx - s * 1.9 + i * s * 1.3
+        x = cx - s * 0.6 + (tx - (cx - s * 0.6)) * k
+        y = cy - s * 0.9 + i * s * 0.6 * (1 - k)
+        _grid(p, QRectF(x, y, s * 1.2, s * 0.6 + s * 0.3 * k), 2, 3, c.lighter(160), c)
+    if k > 0.6:
+        _txt(p, QRectF(cx - 60, r.bottom() - 18, 120, 16), "по менеджерам", 10)
+
+
+def anim_dataconv(p, r, t):
+    """Таблица ↔ { JSON } ↔ <XML> по кругу."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.5
+    stage = int(t / 1.6) % 3
+    k = _ease((t % 1.6) / 0.5)
+    labels = [("CSV", GREEN), ("{ JSON }", ORANGE), ("<XML>", VIOLET)]
+    for j in (0, 1):
+        idx = (stage + j) % 3
+        name, col = labels[idx]
+        op = (1 - k) if j == 0 else k
+        dx = (-s * 0.5 * k) if j == 0 else (s * 0.5 * (1 - k))
+        p.setOpacity(op)
+        box = QRectF(cx - s * 0.7 + dx, cy - s * 0.45, s * 1.4, s * 0.9)
+        p.setPen(Qt.NoPen)
+        p.setBrush(col)
+        p.drawRoundedRect(box, 8, 8)
+        _txt(p, box, name, s * 0.24)
+    p.setOpacity(1)
+
+
+def anim_webtable(p, r, t):
+    """Окно браузера, из него выезжает таблица."""
+    cx, cy = r.center().x(), r.center().y()
+    W, H = r.height() * 1.15, r.height() * 0.74
+    win = QRectF(cx - W / 2, cy - H / 2, W, H)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#e2e8f0"))
+    p.drawRoundedRect(win, 6, 6)
+    p.setBrush(QColor("#94a3b8"))
+    p.drawRect(QRectF(win.left(), win.top() + 12, W, 1))
+    for i, c in enumerate((RED, ORANGE, GREEN)):
+        p.setBrush(c)
+        p.drawEllipse(QPointF(win.left() + 8 + i * 8, win.top() + 6), 2.5, 2.5)
+    k = _ease(_cycle(t, 2.4) * 1.6)
+    g = QRectF(win.left() + 10 + k * W * 0.35, win.top() + 20 + k * H * 0.25, W * 0.55, H * 0.5)
+    _grid(p, g, 4, 3, QColor("#ffffff"), QColor("#16a34a"))
+    if k > 0.9:
+        _badge(p, QPointF(g.right() - 6, g.bottom() - 2), "XLSX", QColor("#166534"), 10)
+
+
+def anim_search(p, r, t):
+    """Лупа скользит по строкам документа, найденное подсвечивается."""
+    cx, cy = r.center().x(), r.center().y()
+    ph = r.height() * 0.7
+    page = QRectF(cx - ph * 0.45, cy - ph / 2, ph * 0.9, ph)
+    _page(p, page, QColor("#f8fafc"), lines=0)
+    p.setPen(Qt.NoPen)
+    u = _cycle(t, 2.8)
+    hit = int(u * 5)
+    for i in range(5):
+        y = page.top() + page.height() * (0.2 + i * 0.14)
+        p.setBrush(QColor("#cbd5e1"))
+        p.drawRoundedRect(QRectF(page.left() + 8, y, page.width() * 0.75, 4), 2, 2)
+        if i == 2 and hit >= 2:
+            p.setBrush(QColor("#facc15"))
+            p.drawRoundedRect(QRectF(page.left() + 20, y - 2, page.width() * 0.3, 8), 2, 2)
+    lx = page.left() + page.width() * (0.3 + 0.35 * math.sin(t * 2.2))
+    ly = page.top() + page.height() * (0.2 + min(hit, 4) * 0.14)
+    p.setPen(QPen(QColor("#1e293b"), 3))
+    p.setBrush(QColor(255, 255, 255, 60))
+    p.drawEllipse(QPointF(lx, ly), ph * 0.14, ph * 0.14)
+    p.drawLine(QPointF(lx + ph * 0.1, ly + ph * 0.1), QPointF(lx + ph * 0.22, ly + ph * 0.22))
+
+
+def anim_queue(p, r, t):
+    """Задания едут по конвейеру и получают галочки."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.26
+    belt = QRectF(r.left() + 10, cy + s * 0.55, r.width() - 20, 6)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 70))
+    p.drawRoundedRect(belt, 3, 3)
+    for i in range(4):
+        u = _cycle(t * 0.5 + i * 0.25, 1.0)
+        x = r.left() + 10 + (r.width() - 20 - s) * u
+        col = [BLUE, GREEN, ORANGE, VIOLET][i]
+        _page(p, QRectF(x, cy - s * 0.6, s * 0.85, s * 1.1), col, lines=2)
+        if u > 0.62:
+            _badge(p, QPointF(x + s * 0.42, cy - s * 0.75), "✓", GREEN.darker(120), 10)
+    gear = QPointF(cx, cy - s * 1.25)
+    p.save()
+    p.translate(gear)
+    p.rotate(t * 90)
+    p.setBrush(QColor("#e2e8f0"))
+    for k in range(8):
+        p.rotate(45)
+        p.drawRect(QRectF(-2.5, -s * 0.42, 5, s * 0.2))
+    p.drawEllipse(QPointF(0, 0), s * 0.3, s * 0.3)
+    p.setBrush(QColor("#475569"))
+    p.drawEllipse(QPointF(0, 0), s * 0.1, s * 0.1)
+    p.restore()
+
+
+def anim_history(p, r, t):
+    """Стрелка отмены крутится назад, файл возвращается."""
+    cx, cy = r.center().x(), r.center().y()
+    s = r.height() * 0.62
+    k = _ease((math.sin(t * 1.3) + 1) / 2)
+    _page(p, QRectF(cx - s * 0.25, cy - s * 0.35, s * 0.5, s * 0.66), BLUE.lighter(100 + int(30 * k)))
+    p.setPen(QPen(QColor(255, 255, 255, 230), 3, Qt.SolidLine, Qt.RoundCap))
+    p.setBrush(Qt.NoBrush)
+    rr = QRectF(cx - s * 0.62, cy - s * 0.62, s * 1.24, s * 1.24)
+    start = int((90 + 300 * k) * 16)
+    p.drawArc(rr, start, int(-260 * 16))
+    ang = math.radians(90 + 300 * k)
+    tip = QPointF(cx + s * 0.62 * math.cos(ang), cy - s * 0.62 * math.sin(ang))
+    p.setBrush(QColor("white"))
+    p.setPen(Qt.NoPen)
+    path = QPainterPath()
+    path.moveTo(tip + QPointF(-6, -6))
+    path.lineTo(tip + QPointF(6, -2))
+    path.lineTo(tip + QPointF(-2, 7))
+    path.closeSubpath()
+    p.drawPath(path)
+
 ANIMS = {
     "office_to_pdf": anim_doc2pdf, "pdf_to_word": anim_pdf2doc, "pdf_to_excel": anim_pdf2xls,
     "images_to_pdf": anim_img2pdf, "pdf_to_images": anim_pdf2img, "office_any": anim_formats,
@@ -1097,6 +1550,12 @@ ANIMS = {
     "img_crop": anim_imgcrop, "img_rotate": anim_imgrotate, "img_bg_remove": anim_bgremove,
     "qr_make": anim_qrmake, "qr_read": anim_qrread, "labels": anim_labels,
     "stamp_pages": anim_stamp, "sign_word": anim_signword, "pdf_editor": anim_pdfedit,
+    "files_rename": anim_rename, "files_dupes": anim_dupes, "files_sort": anim_sort, "archive_make": anim_zip,
+    "archive_extract": anim_unzip, "file_encrypt": anim_encrypt, "file_decrypt": anim_decrypt,
+    "file_shred": anim_shred, "meta_clean": anim_metaclean, "compare_docs": anim_compare,
+    "compare_sheets": anim_compare_sheet, "text_stats": anim_wordcount, "text_similarity": anim_similar,
+    "data_clean": anim_clean, "data_merge": anim_tmerge, "data_split": anim_tsplit, "data_convert": anim_dataconv,
+    "web_tables": anim_webtable, "file_search": anim_search, "batch_queue": anim_queue, "history": anim_history,
 }
 
 

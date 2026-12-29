@@ -686,6 +686,12 @@ class ToolWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(self.stop)
         run_row.addWidget(self.stop_btn)
+        self.queue_btn = QPushButton("➕ В очередь")
+        self.queue_btn.setToolTip("Выполнить позже, по очереди с другими заданиями")
+        self.queue_btn.clicked.connect(self.to_queue)
+        if not tool.needs_files or tool.confirm:
+            self.queue_btn.hide()
+        run_row.addWidget(self.queue_btn)
         self.open_btn = QPushButton("📂 Открыть результат")
         self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(self.open_result)
@@ -783,8 +789,26 @@ class ToolWindow(QMainWindow):
 
     def add_folder(self):
         d = QFileDialog.getExistingDirectory(self, "Выбрать папку")
-        if d:
+        if not d:
+            return
+        subs = [x for x in Path(d).iterdir() if x.is_dir() and not x.name.startswith(".")]
+        if subs and QMessageBox.question(self, APP_NAME, f"В папке есть вложенные папки ({len(subs)}). "
+                                         f"Брать файлы и из них?") == QMessageBox.Yes:
+            files = sorted(str(x) for x in Path(d).rglob("*") if x.is_file() and not x.name.startswith("~$"))
+            skipped = self.files.add_paths(files)
+            self.log(f"Добавлено из папки с вложенными: {len(files) - len(skipped)}")
+        else:
             self.files.add_paths([d])
+
+    def to_queue(self):
+        files = self.files.paths()
+        if self.tool.needs_files and not files:
+            info(self, "Сначала добавь файлы или папку.")
+            return
+        from .win4 import queue_window
+        q = queue_window(self.main)
+        q.add_job(self.tool.tid, files, self.form.values(), self.out_edit.text().strip() or None)
+        self.log("➕ Задание добавлено в очередь.")
 
     def move(self, delta: int):
         row = self.files.currentRow()
@@ -808,6 +832,9 @@ class ToolWindow(QMainWindow):
             return
         params = self.form.values()
         outdir = self.out_edit.text().strip() or None
+        if self.tool.confirm and QMessageBox.question(self, self.tool.title, self.tool.confirm) != QMessageBox.Yes:
+            self.log("Отменено.")
+            return
         self.bar.setValue(0)
         import time as _time
         self._t_run = _time.time()
@@ -816,6 +843,7 @@ class ToolWindow(QMainWindow):
         self.stop_btn.setEnabled(True)
         w = Worker(lambda: None)
         ctx = make_ctx(w, files, params, outdir)
+        self._ctx = ctx
         w.fn = lambda: self.tool.run(ctx)
         w.log.connect(self.log)
         w.progress.connect(lambda i, n: (self.bar.setMaximum(max(n, 1)), self.bar.setValue(i)))
@@ -837,6 +865,12 @@ class ToolWindow(QMainWindow):
         self.outputs = outs
         self.open_btn.setEnabled(bool(outs))
         push_recent("recent_files", files)
+        try:
+            from . import history
+            if outs or getattr(self, "_ctx", None) and self._ctx.moves:
+                history.record_run(self.tool.tid, self.tool.title, files, outs, getattr(self._ctx, "moves", []))
+        except Exception:
+            pass
         if outs:
             push_recent("recent_outputs", outs)
             self.log(f"✔ Готово. Результатов: {len(outs)}")
@@ -1211,6 +1245,14 @@ class ChainWindow(QMainWindow):
         self.open_btn.setEnabled(bool(self.outputs))
         self.print_btn.setEnabled(bool(self.outputs))
         self.send_btn.setEnabled(bool(self.outputs))
+        try:
+            from . import history
+            if self.outputs:
+                history.record_run("chain", "Цепочка: " + " → ".join(TOOLS[s_["tool"]].title for s_ in self._plan["steps"]
+                                                                       if s_.get("tool") in TOOLS),
+                                   self._files, self.outputs)
+        except Exception:
+            pass
         acts, self.post_acts = list(getattr(self, "post_acts", []) or []), []
         if self.outputs and acts:
             from . import share
@@ -2049,7 +2091,7 @@ class MainWindow(QMainWindow):
         win = self.open_tool(tid, self.ai_files.paths(), src=src)
         if isinstance(win, ToolWindow) and get_setting("ai_autorun", True) and \
                 not any(p.kind in ("text", "multiline", "password") and not p.default and p.key in
-                        ("text", "new_password", "instruction") for p in t.params):
+                        ("text", "new_password", "instruction", "password", "url") for p in t.params) and not t.confirm:
             QTimer.singleShot(500, win.run_tool)
 
     def open_stats(self):
@@ -2392,7 +2434,7 @@ def load_plugins() -> list[str]:
 def selftest() -> int:
     """Проверка собранной программы: все модули на месте и базовые операции работают."""
     import tempfile
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
     from .core import RunContext
     import pymupdf
     from docx import Document
@@ -2460,6 +2502,39 @@ def selftest() -> int:
         assert share.intents("распечатай") == ["print"] and not share.strip_intents("распечатай")
         assert share.intents("поставь печать на документ") == []
         assert share.intents("скинь в телеграм") == ["telegram"]
+        # этап 4: архивы с паролем, переименование с откатом, сравнение, данные, скрытые данные, поиск
+        from . import history
+        w4 = d / "e4"
+        w4.mkdir()
+        for i in range(3):
+            (w4 / f"f{i}.txt").write_text(f"строка {i} договор", encoding="utf-8")
+        src = [str(w4 / f"f{i}.txt") for i in range(3)]
+        rc = lambda tid, files, **kw: TOOLS[tid].run(RunContext(files, coerce_params(TOOLS[tid], kw), log=lambda m: None))
+        z = rc("archive_make", src, format="ZIP", password="7788")
+        z7 = rc("archive_make", src, format="7z", name="x7")
+        ex = rc("archive_extract", z + z7, password="7788")
+        assert all(Path(e).is_dir() and len(list(Path(e).iterdir())) == 3 for e in ex), "archives"
+        ctx = RunContext(src, coerce_params(TOOLS["files_rename"], {"template": "Док {n}"}), log=lambda m: None)
+        TOOLS["files_rename"].run(ctx)
+        assert (w4 / "Док 001.txt").exists()
+        rid = history.record_run("files_rename", "test", src, [], ctx.moves)
+        history.undo(rid)
+        assert (w4 / "f0.txt").exists() and not (w4 / "Док 001.txt").exists(), "undo"
+        (w4 / "v2.txt").write_text("строка 0 договор изменён", encoding="utf-8")
+        assert rc("compare_docs", [src[0], str(w4 / "v2.txt")]), "compare"
+        (w4 / "t.csv").write_text("a;b\n1;2\n", encoding="utf-8")
+        js = rc("data_convert", [str(w4 / "t.csv")], format="JSON")
+        assert '"a": 1' in Path(js[0]).read_text("utf-8"), "json"
+        from PIL import Image
+        im = Image.new("RGB", (40, 40), "red")
+        ex_ = im.getexif()
+        ex_[0x010F] = "Cam"
+        im.save(w4 / "p.jpg", exif=ex_)
+        mc = rc("meta_clean", [str(w4 / "p.jpg")])
+        assert not dict(Image.open(mc[0]).getexif()), "meta"
+        from .win4 import match
+        assert match("Договора поставки", "договор", "Все слова", True), "search"
+        assert router.best("распакуй архив", ["a.zip"])[1].tid == "archive_extract"
         del app
     return 0
 
@@ -2467,7 +2542,7 @@ def selftest() -> int:
 def aitest() -> int:
     """Проверка встроенного ИИ в собранной программе: запуск, ответ по-русски, выбор функций по просьбам."""
     import time as _t
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
     from . import localai
     rep = []
     ok = 0
@@ -2483,13 +2558,18 @@ def aitest() -> int:
                  ("переведи в пдф", ["договор.docx"], ["office_to_pdf"]),
                  ("склей их в один и поставь пароль 2580", ["1.pdf", "2.pdf"], ["pdf_merge", "pdf_protect"]),
                  ("перескажи кратко, о чём документ", ["договор.docx"], ["ai_text"]),
-                 ("распознай текст на фото", ["скан.jpg"], ["ocr"])]
+                 ("распознай текст на фото", ["скан.jpg"], ["ocr"]),
+                 ("распакуй архив", ["фото.zip"], ["archive_extract"]),
+                 ("сравни, что изменилось между версиями договора", ["договор_v1.docx", "договор_v2.docx"],
+                  ["compare_docs"])]
         for req, files, want in cases:
             t0 = _t.time()
             try:
                 plan = ai.plan_chain(files, req, "")
                 got = [s["tool"] for s in plan.get("steps", [])]
                 good = got == want
+                if "pdf_compress" in got and "посильнее" in req:   # слово «посильнее» должно дать сильное сжатие
+                    good = good and plan["steps"][0]["params"].get("level", "").startswith("Сильн")
                 if "pdf_protect" in got:      # пароль должен попасть именно в «новый пароль»
                     good = good and any(s.get("params", {}).get("new_password") == "2580" for s in plan["steps"])
                 ok += good
@@ -2501,17 +2581,17 @@ def aitest() -> int:
         rep.append(traceback.format_exc())
     finally:
         localai.stop()
-    rep.append(f"ИТОГ: {ok} из 5")
+    rep.append(f"ИТОГ: {ok} из 7")
     text = "\n".join(rep)
     (Path.home() / "officestudio_aitest.txt").write_text(text, "utf-8")
-    return 0 if ok >= 4 else 5
+    return 0 if ok >= 6 else 5
 
 
 def uitest(shots_dir: str | None) -> int:
     """Открывает главное окно и каждое окно программы, жмёт основные кнопки и закрывает. Для проверки сборки."""
     import tempfile
     import time as _t
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401
     errors: list[str] = []
     sys.excepthook = lambda et, ev, tb: errors.append("".join(traceback.format_exception(et, ev, tb)))
     app = QApplication.instance() or QApplication(sys.argv)
@@ -2631,7 +2711,7 @@ def main(argv: list[str]) -> int:
         except Exception:
             (Path.home() / "officestudio_selftest_error.txt").write_text(traceback.format_exc(), "utf-8")
             return 3
-    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan  # noqa: F401  (регистрация инструментов)
+    from . import tools_convert, tools_pdf, tools_ai, tools_office, tools_scan, tools_files, tools_data  # noqa: F401  (регистрация инструментов)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)
@@ -2659,6 +2739,8 @@ def main(argv: list[str]) -> int:
         QTimer.singleShot(1500, localai.warmup)      # модель грузится в фоне, пока человек смотрит на экран
     app.aboutToQuit.connect(localai.stop)
     win.start_services(tray=(action == "open"))
+    from . import history
+    QTimer.singleShot(20000, history.auto_clean)
     if win.tray is not None and get_setting("tray", True):
         app.setQuitOnLastWindowClosed(False)
     app.aboutToQuit.connect(lambda: win.hotkey.release() if win.hotkey else None)

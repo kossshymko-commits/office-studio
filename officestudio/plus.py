@@ -443,6 +443,12 @@ SUGGEST = {
 }
 for _e in IMG_EXT:
     SUGGEST[_e] = ["images_to_pdf", "ocr", "img_bg_remove", "img_compress", "ai_text"]
+for _e in (".zip", ".7z", ".rar", ".tar", ".gz", ".tgz"):
+    SUGGEST[_e] = ["archive_extract", "file_decrypt", "files_dupes"]
+SUGGEST[".json"] = ["data_convert", "sheet_editor", "ai_text"]
+SUGGEST[".xml"] = ["data_convert", "ai_text", "to_txt"]
+SUGGEST[".csv"] = ["sheet_editor", "data_clean", "data_convert"]
+SUGGEST[".xlsx"] = ["sheet_editor", "data_clean", "office_to_pdf"]
 
 
 def suggestions(files: list[str], n: int = 3) -> list[str]:
@@ -453,7 +459,13 @@ def suggestions(files: list[str], n: int = 3) -> list[str]:
     if len(files) > 1 and all(e == ".pdf" for e in exts):
         base = ["pdf_merge", "pdf_compress", "pdf_to_word"]
     elif len(files) > 1 and all(e in IMG_EXT for e in exts):
-        base = ["images_to_pdf", "img_compress", "ocr"]
+        base = ["images_to_pdf", "img_compress", "files_rename"]
+    elif len(files) == 2 and exts[0] == exts[1] and exts[0] in (".docx", ".pdf", ".txt", ".doc", ".odt"):
+        base = ["compare_docs", "pdf_merge" if exts[0] == ".pdf" else "office_to_pdf", "text_similarity"]
+    elif len(files) == 2 and all(e in (".xlsx", ".xls", ".csv") for e in exts):
+        base = ["compare_sheets", "data_merge", "sheet_editor"]
+    elif len(files) > 2 and len(set(exts)) > 1:
+        base = ["archive_make", "files_sort", "files_dupes"]
     else:
         base = SUGGEST.get(exts[0], ["ai_text", "office_to_pdf", "to_txt"])
     out = []
@@ -464,7 +476,11 @@ def suggestions(files: list[str], n: int = 3) -> list[str]:
     return out[:n]
 
 
-SHORT = {"pdf_compress": "Сжать", "pdf_to_word": "В Word", "ocr": "Распознать текст", "pdf_editor": "Редактировать",
+SHORT = {"archive_extract": "Распаковать", "file_decrypt": "Ввести пароль", "files_dupes": "Найти дубли",
+         "data_convert": "В другой формат", "data_clean": "Почистить", "compare_docs": "Сравнить",
+         "compare_sheets": "Сравнить", "data_merge": "Объединить", "text_similarity": "Найти совпадения",
+         "archive_make": "Упаковать в ZIP", "files_sort": "Разложить по папкам", "files_rename": "Переименовать",
+         "pdf_compress": "Сжать", "pdf_to_word": "В Word", "ocr": "Распознать текст", "pdf_editor": "Редактировать",
          "pdf_merge": "Склеить в один", "office_to_pdf": "В PDF", "ai_text": "Пересказать с ИИ",
          "word_editor": "Открыть и править", "office_any": "В другой формат", "sheet_editor": "Открыть таблицу",
          "slides_from_table": "Презентация из таблицы", "excel_csv": "В CSV/Excel", "labels": "Этикетки",

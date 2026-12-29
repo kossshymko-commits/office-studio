@@ -25,7 +25,10 @@ OFFICE_EXT = {".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx", ".ods", ".ppt", 
 ACTIONS = {
     "topdf": "В PDF", "compress": "Сжать", "ocr": "Распознать текст", "toword": "PDF → Word",
     "bgremove": "Убрать фон", "ask": "Спросить ИИ", "open": "Открыть в Office Studio",
+    "zip": "Упаковать в ZIP", "unzip": "Распаковать здесь", "lock": "Зашифровать паролем",
+    "clean": "Очистить скрытые данные",
 }
+ARC_EXT = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz"}
 
 
 def tool_for_action(action: str, files: list[str]) -> str | None:
@@ -48,6 +51,15 @@ def tool_for_action(action: str, files: list[str]) -> str | None:
         return "pdf_to_word" if exts == {".pdf"} else ("txt_to_word" if exts <= {".txt", ".md"} else None)
     if action == "bgremove":
         return "img_bg_remove" if exts and exts <= IMG_EXT else None
+    if action == "zip":
+        return "archive_make" if files else None
+    if action == "unzip":
+        return "archive_extract" if exts and exts <= ARC_EXT else None
+    if action == "lock":
+        return "file_encrypt" if files else None
+    if action == "clean":
+        return "meta_clean" if exts and exts <= (IMG_EXT | {".pdf", ".docx", ".xlsx", ".pptx", ".docm", ".xlsm",
+                                                             ".heic", ".heif"}) else None
     return None
 
 

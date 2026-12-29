@@ -67,6 +67,14 @@ Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\06bg"; ValueTyp
 Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\06bg\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run bgremove ""%1"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\07ask"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Спросить ИИ…"; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\07ask\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run ask ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\08zip"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Упаковать в ZIP"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\08zip\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run zip ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\09unzip"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Распаковать здесь"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\09unzip\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run unzip ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\10lock"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Зашифровать паролем…"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\10lock\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run lock ""%1"""; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\11clean"; ValueType: string; ValueName: "MUIVerb"; ValueData: "Очистить скрытые данные"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\OfficeStudio\shell\11clean\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OfficeStudio.exe"" --run clean ""%1"""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "OfficeStudio"; ValueData: """{app}\OfficeStudio.exe"" --tray"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Icons]

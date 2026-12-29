@@ -536,6 +536,11 @@ class SlidesEditor(QMainWindow):
 
     def write(self, p: str) -> bool:
         try:
+            from ..history import snapshot
+            snapshot(p, "перед сохранением")
+        except Exception:
+            pass
+        try:
             build_pptx(self.slides, self.theme_box.currentText(), p, self.base)
         except Exception as e:
             QMessageBox.warning(self, APP_NAME, f"Не получилось сохранить: {e}")

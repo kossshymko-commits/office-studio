@@ -541,6 +541,11 @@ class WordEditor(QMainWindow):
         return ok
 
     def write(self, p: str) -> bool:
+        try:
+            from ..history import snapshot
+            snapshot(p, "перед сохранением")
+        except Exception:
+            pass
         ext = Path(p).suffix.lower()
         try:
             doc = self.ed.document()
