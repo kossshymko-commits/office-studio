@@ -186,7 +186,7 @@ fun ScannerScreen() {
                         Spacer(Modifier.weight(1f))
                         Spacer(Modifier.size(78.dp))   // место под кнопку съёмки (в CameraCapture)
                         Spacer(Modifier.weight(1f))
-                        if (pages.isNotEmpty()) ExtendedFloatingActionButton({ review = true }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                        if (pages.isNotEmpty()) ExtendedFloatingActionButton(onClick = { review = true }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = RoundedCornerShape(18.dp), icon = { Icon(Icons.Default.Check, null) }, text = { Text("${pages.size}") })
                         else Spacer(Modifier.size(52.dp))
                     }

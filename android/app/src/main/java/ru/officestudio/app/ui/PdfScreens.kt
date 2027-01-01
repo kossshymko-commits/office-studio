@@ -194,7 +194,7 @@ fun PdfEditScreen(file: File) {
                 }
             }
         }
-        ExtendedFloatingActionButton({ if (!saving) save() }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp),
+        ExtendedFloatingActionButton(onClick = { if (!saving) save() }, modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             icon = { if (saving) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White) else Icon(Icons.Default.Save, null) },
             text = { Text(if (marks.isEmpty()) "Сохранить" else "Сохранить (${marks.size})") })
@@ -261,12 +261,12 @@ fun PdfFormScreen(file: File) {
                 item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Закрепить (поля больше нельзя менять)", Modifier.weight(1f)); Switch(flatten, { flatten = it }) } }
             }
         }
-        if (!fields.isNullOrEmpty()) ExtendedFloatingActionButton({
+        if (!fields.isNullOrEmpty()) ExtendedFloatingActionButton(onClick = {
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { val f = Files.unique(Files.newOutDir(c, "pdf_fill"), file.nameWithoutExtension + " (заполнено)", "pdf"); PdfTools.fillForm(c, file, f, values.toMap(), flatten); f } }
                 r.onSuccess { f -> History.addFile(c, "pdf_fill", f); Nav.replace(Screen.Result(null, "Форма заполнена", listOf(f), "", "pdf_fill")) }.onFailure { toast(c, "Ошибка: ${it.message}") }
             }
-        }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary,
+        }, modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary, icon = { Icon(Icons.Default.Save, null) }, text = { Text("Сохранить PDF") })
     }
 }
@@ -347,10 +347,10 @@ fun ReaderScreen(file: File) {
                 }
             }
         }
-        ExtendedFloatingActionButton({
+        ExtendedFloatingActionButton(onClick = {
             if (speaking) { tts?.stop(); speaking = false }
             else if (tts == null) { tts = Speech.speaker(c) { t -> tts = t; speakFrom(list.firstVisibleItemIndex) } } else speakFrom(list.firstVisibleItemIndex)
-        }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp),
+        }, modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), shape = RoundedCornerShape(20.dp),
             icon = { Icon(if (speaking) Icons.Default.Pause else Icons.Default.PlayArrow, null) }, text = { Text(if (speaking) "Пауза" else "Читать вслух") })
     }
     if (toc) {

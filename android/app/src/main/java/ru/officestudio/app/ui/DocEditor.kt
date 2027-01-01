@@ -234,7 +234,7 @@ fun DocEditor(file: File?) {
     }
 
     if (aiDialog) {
-        val p = cur?.block as? Para
+        val p = blocks.getOrNull(sel)?.block as? Para
         var ask by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { aiDialog = false }, title = { Text("ИИ в документе") }, text = {
             Column {

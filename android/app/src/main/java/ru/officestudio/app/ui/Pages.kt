@@ -153,7 +153,7 @@ private fun TemplateForm(name: String, onBack: () -> Unit) {
         Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalButton({ make("pdf") }, shape = RoundedCornerShape(18.dp)) { Text("PDF") }
             Spacer(Modifier.width(10.dp))
-            ExtendedFloatingActionButton({ make("docx") }, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            ExtendedFloatingActionButton(onClick = { make("docx") }, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Default.Save, null) }, text = { Text("Создать Word") })
         }
     }
@@ -172,7 +172,7 @@ fun ProfileScreen() {
                 OutlinedTextField(values[f] ?: "", { values[f] = it }, Modifier.fillMaxWidth(), label = { Text(f) }, singleLine = true, shape = RoundedCornerShape(14.dp))
             }
         }
-        ExtendedFloatingActionButton({ Prefs.profile = values.toMap(); toast(c, "Сохранено"); Nav.back() }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+        ExtendedFloatingActionButton(onClick = { Prefs.profile = values.toMap(); toast(c, "Сохранено"); Nav.back() }, modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
             shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             icon = { Icon(Icons.Default.Save, null) }, text = { Text("Сохранить") })
     }

@@ -112,7 +112,7 @@ object Archive {
                 } catch (e: com.github.junrar.exception.UnsupportedRarV5Exception) {
                     throw ToolError("Это архив RAR5 — его формат закрыт. Попросите прислать ZIP или 7z.")
                 } catch (e: com.github.junrar.exception.RarException) {
-                    throw ToolError("Не удалось распаковать RAR: ${e.type?.name ?: e.message}")
+                    throw ToolError("Не удалось распаковать RAR: ${e.message ?: e.javaClass.simpleName}")
                 }
             }
             name.endsWith(".tar") || name.endsWith(".tar.gz") || name.endsWith(".tgz") || name.endsWith(".tar.bz2") || name.endsWith(".tar.xz") -> {
