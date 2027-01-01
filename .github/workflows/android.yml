@@ -40,6 +40,73 @@ jobs:
       - name: Размер
         run: ls -la app/build/outputs/apk/debug/
 
+  device:
+    # Проверка на эмуляторе: каждая функция на настоящих файлах, ИИ (модель 2B), снимки всех экранов
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults: { run: { working-directory: android } }
+    steps:
+      - name: Освободить место
+        working-directory: /
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null
+      - name: Кэш моделей
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/os-models
+          key: models-qwen35-2b-v1
+      - name: Модель 2B и данные
+        env: { MODELS: x86 }
+        run: ./ci/prepare.sh
+      - name: Включить KVM
+        working-directory: /
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Сборка для эмулятора
+        run: |
+          ./gradlew --no-daemon -PwithX86 :app:assembleDebug :app:assembleDebugAndroidTest
+          ls -la app/build/outputs/apk/debug/ app/build/outputs/apk/androidTest/debug/
+          ./gradlew --stop || true
+          pkill -f '[K]otlinCompileDaemon' || true
+      - name: Проверки на эмуляторе
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          disk-size: 9000M
+          ram-size: 6144M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: android
+          script: |
+            mkdir -p /tmp/rep
+            adb install -r -g app/build/outputs/apk/debug/app-debug.apk > /tmp/rep/install.txt 2>&1 || true
+            adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >> /tmp/rep/install.txt 2>&1 || true
+            adb logcat -c || true
+            timeout 3600 adb shell am instrument -w -e class ru.officestudio.app.AllToolsTest ru.officestudio.app.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/rep/instrument-tools.txt 2>&1 || true
+            timeout 1200 adb shell am instrument -w -e class ru.officestudio.app.ScreensTest ru.officestudio.app.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/rep/instrument-screens.txt 2>&1 || true
+            adb pull /sdcard/Android/data/ru.officestudio.app.debug/files/report /tmp/rep/ > /dev/null 2>&1 || true
+            adb logcat -d -b crash > /tmp/rep/crash.txt 2>&1 || true
+            adb logcat -d | grep -E "AndroidRuntime|FATAL|OSTEST|LocalAi|llama|officestudio" | tail -1500 > /tmp/rep/logcat.txt 2>&1 || true
+      - name: Сохранить отчёт в ветку android-report
+        if: always()
+        working-directory: /tmp
+        run: |
+          mkdir -p /tmp/rep && cd /tmp/rep
+          git init -q -b android-report
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git add -A; git commit -qm "device report ${GITHUB_SHA::7}" || exit 0
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-report
+
   release:
     needs: compile
     runs-on: ubuntu-latest

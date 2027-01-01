@@ -65,7 +65,7 @@ object LocalAi {
         return all.firstOrNull { it.id == want } ?: all.first()
     }
 
-    fun supported(c: Context) = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" } && available(c).isNotEmpty()
+    fun supported(c: Context) = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" } && LlamaNative.cpuOk && available(c).isNotEmpty()
 
     private suspend fun ensureLoaded(c: Context): Long {
         val m = choose(c) ?: throw IllegalStateException("Встроенная модель недоступна на этом телефоне")

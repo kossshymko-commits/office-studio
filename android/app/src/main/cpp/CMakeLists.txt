@@ -14,7 +14,11 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
     set(GGML_OPENMP ON CACHE BOOL "" FORCE)
 else()
+    # x86_64 — только для проверок на эмуляторе
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+    foreach(f GGML_AVX GGML_AVX2 GGML_FMA GGML_F16C)
+        set(${f} ON CACHE BOOL "" FORCE)
+    endforeach()
 endif()
 
 add_subdirectory(${LLAMA_SRC} build-llama EXCLUDE_FROM_ALL)
