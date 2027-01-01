@@ -62,6 +62,15 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             OfficeTheme {
+                val dark = ru.officestudio.app.ui.isDark()
+                // значки строки состояния — под тему приложения, а не телефона
+                androidx.compose.runtime.LaunchedEffect(dark) {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                // цвет текста по умолчанию — из темы (иначе в тёмной теме он остаётся чёрным)
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
                 Box(Modifier.fillMaxSize()) {
                     AnimatedBackground()
                     BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
@@ -72,6 +81,7 @@ class MainActivity : ComponentActivity() {
                             .togetherWith(slideOutHorizontally(tween(260)) { if (fwd) -it / 8 else it / 8 } + fadeOut(tween(200)))
                     }, label = "nav") { (s, _) -> ScreenHost(s) }
                     JobsPill()
+                }
                 }
             }
         }

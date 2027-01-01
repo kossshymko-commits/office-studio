@@ -29,7 +29,12 @@ class StoreShotsTest {
         // иконка 512×512
         val icon = c.packageManager.getApplicationIcon(c.packageName)
         val ib = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
-        icon.setBounds(0, 0, 512, 512); icon.draw(Canvas(ib))
+        val cv = Canvas(ib)
+        if (icon is android.graphics.drawable.AdaptiveIconDrawable) {
+            // квадрат без маски: магазин сам скругляет углы; слои 108dp, видимая часть — центральные 72dp
+            val pad = (512 * 18f / 72f).toInt()
+            for (d in listOfNotNull(icon.background, icon.foreground)) { d.setBounds(-pad, -pad, 512 + pad, 512 + pad); d.draw(cv) }
+        } else { icon.setBounds(0, 0, 512, 512); icon.draw(cv) }
         File(out, "icon_512.png").outputStream().use { ib.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
         val dir = File(c.cacheDir, "store_samples").apply { deleteRecursively(); mkdirs() }
@@ -69,7 +74,7 @@ class StoreShotsTest {
         Thread.sleep(6000)
 
         // настоящий ответ встроенного ИИ для снимка чата
-        val q = "Составь короткое письмо клиенту: договор готов, ждём подпись до пятницы."
+        val q = "Напиши короткое письмо клиентке Анне Сергеевне: договор готов, ждём подпись до пятницы. Подпись: Иван, ООО «Вектор»."
         val answer = runCatching { runBlocking { Ai.ask(c, "Ты деловой помощник. Пиши по-русски, коротко и вежливо.", q, maxTokens = 220, temp = 0.3f) } }
             .getOrElse { "Здравствуйте! Договор оказания услуг готов и приложен к письму. Просим подписать его до пятницы. Если появятся вопросы, мы на связи." }
 

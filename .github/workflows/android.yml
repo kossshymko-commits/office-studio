@@ -165,7 +165,7 @@ jobs:
             adb shell am broadcast -a com.android.systemui.demo -e command enter || true
             adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 || true
             adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false || true
-            adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile hide || true
+            adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true -e mobile hide || true
             adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false || true
             timeout 1800 adb shell am instrument -w -e class ru.officestudio.app.StoreShotsTest ru.officestudio.app.debug.test/androidx.test.runner.AndroidJUnitRunner > /tmp/rep/instrument-store.txt 2>&1 || true
             adb pull /sdcard/Android/data/ru.officestudio.app.debug/files/report/store /tmp/rep/ > /dev/null 2>&1 || true
