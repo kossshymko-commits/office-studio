@@ -1,0 +1,20 @@
+cpu_ok	true	models	2b@106856448/1280835840	ram	6.2
+ask	5457ms	2b	Синий	CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | REPACK = 1 | 
+route	сделай из этого pdf	[docx]	office_to_pdf	ai=false	{}	125ms
+route	сожми пдф	[pdf]	pdf_compress	ai=false	{}	229ms
+route	вытащи текст с фотографии	[jpg]	ocr	ai=false	{}	335ms
+route	переведи документ на английский	[docx]	doc_translate	ai=false	{lang=Английский}	194ms
+route	сделай презентацию по этому тексту	[docx]	slides_from_doc	ai=false	{}	149ms
+route	убери фон	[png]	img_bg_remove	ai=false	{}	143ms
+route	поставь пароль на файл	[pdf]	pdf_protect	ai=false	{}	97ms
+route	сделай qr код на сайт	[]	qr_make	ai=false	{}	142ms
+route	распиши звонок в текст	[m4a]	audio_transcribe	ai=false	{}	73ms
+route	отсортируй по сумме	[xlsx]	sheet_sort	ai=false	{}	54ms
+route	перекинь в эксель	[pdf]	pdf_to_excel	ai=false	{}	76ms
+route	объедини эти файлы	[pdf, pdf]	pdf_merge	ai=false	{}	63ms
+ai_text	OK	4384ms	Заметка — кратко пересказать.docx(4107) | Заметка создана для проверки, но в ней есть ошибка на второй строке.
+ai_write	OK	7564ms	Поздравляем всех коллег с Новым годом!.txt(355)
+text	ai_write	Поздравляем всех коллег с Новым годом! Желаем вам крепкого здоровья, неиссякаемой энергии и исполнения самых смелых планов. Пусть каждый день приносит радость и новые достижения. С Новым годом! 
+slides_from_doc	OK	11946ms	Документ.pptx(13062) | Документ.docx: слайдов 6
+doc_translate	OK	4206ms	Заметка (Английский).txt(87)
+text	doc_translate	Hello! This is a test note. Today is a good day. The second line of text has an error. 

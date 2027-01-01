@@ -1,0 +1,8 @@
+
+ru.officestudio.app.AllToolsTest:..
+
+Time: 111.007
+
+OK (2 tests)
+
+

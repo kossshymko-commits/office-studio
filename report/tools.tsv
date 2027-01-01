@@ -1,0 +1,103 @@
+missing	
+office_to_pdf	OK	902ms	Документ.docx,Таблица.xlsx,Слайды.pptx,Документ.odt,Документ.rtf,Readme.md,Страница.html,Книга.epub,Книга.fb2,Данные.csv,Таблица.ods,Заметка.txt	{}	Документ.pdf(278828) Таблица.pdf(26936) Слайды.pdf(38578) Документ (2).pdf(278295) Документ (3).pdf(138253) Readme.pdf(276400) Страница.pdf(278301) Книга.pdf(278868) Книга (2).pdf(428949) Данные.pdf(26936) Таблица (2).pdf(26936) Заметка.pdf(137054)
+pdf_to_word	OK	798ms	Файл.pdf	{ocr=false}	Файл.docx(4371)
+pdf_to_excel	OK	408ms	Файл.pdf	{}	Файл.xlsx(4458)
+images_to_pdf	OK	77ms	Картинка.png,Фото.jpg	{}	Картинки (2).pdf(103008)
+pdf_to_images	OK	401ms	Файл.pdf	{}	Файл — стр. 1.png(321335) Файл — стр. 2.png(31473)
+office_any	OK	34ms	Документ.docx	{format=ODT}	Документ.odt(1927)
+office_any	OK	13ms	Документ.odt	{format=RTF}	Документ.rtf(6273)
+office_any	OK	23ms	Таблица.xlsx	{format=ODS}	Таблица.ods(1310)
+office_any	OK	113ms	Слайды.pptx	{format=PDF}	Слайды.pdf(38578)
+office_any	OK	449ms	Файл.pdf	{format=DOCX}	Файл.docx(4369)
+office_any	OK	139ms	Документ.docx	{format=EPUB}	Документ.epub(2477)
+office_any	OK	20ms	Данные.csv	{format=XLSX}	Данные.xlsx(3667)
+to_txt	OK	764ms	Документ.docx,Файл.pdf,Слайды.pptx,Таблица.xlsx,Книга.epub	{}	Документ.txt(1900) Файл.txt(1897) Слайды.txt(98) Таблица.txt(155) Книга.txt(1920)
+txt_to_word	OK	21ms	Заметка.txt,Readme.md	{}	Заметка.docx(4132) Readme.docx(4141)
+excel_csv	OK	96ms	Таблица.xlsx,Данные.csv	{}	Таблица.csv(168) Данные.xlsx(3667)
+pdf_merge	OK	428ms	Файл.pdf,Файл 2.pdf,Картинка.png	{}	Объединённый (3).pdf(576814) | Склеено файлов: 3, страниц: 5
+pdf_split	OK	177ms	Файл.pdf	{}	Файл — стр. 1.pdf(278317) Файл — стр. 2.pdf(277278)
+pdf_rotate	OK	71ms	Файл.pdf	{angle=90}	Файл.pdf(279003)
+pdf_pages	OK	135ms	Файл.pdf	{order=2,1}	Файл.pdf(279012) | Страниц было 2, стало 2
+pdf_compress	OK	177ms	Файл.pdf	{}	Файл (сжатый).pdf(278824) | Файл.pdf: 272 КБ → 272 КБ (сжимать почти нечего)
+pdf_protect	OK	571ms	Файл.pdf	{password=1234}	Файл (с паролем).pdf(279982) | Запишите пароль: без него файл не открыть.
+pdf_watermark	OK	615ms	Файл.pdf	{}	Файл.pdf(283977)
+pdf_numbers	OK	648ms	Файл.pdf	{style=Стр. 1 из 10}	Файл.pdf(283956)
+pdf_extract_images	OK	75ms	Файл.pdf	{}	 | Файл.pdf: картинок 0
+pdf_extract_text	OK	684ms	Файл.pdf	{format=DOCX}	Файл.docx(4361)
+pdf_info	OK	605ms	Файл.pdf	{}	 | 📕 Файл.pdf Страниц: 2 Размер файла: 272 КБ Формат страницы: 209×297 мм (A4) Версия PDF: 1.4 Защита: нет Программа: Skia/PDF m112 Картинок: 0 Шрифты: NotoSerif-Bold, NotoSerif Текст есть, можно искать и копировать
+ocr	OK	1466ms	Картинка.png	{format=TXT}	Картинка.txt(39) | Распознано слов: 5
+ocr	OK	795ms	Фото.jpg	{}	Фото.docx(4013) | Распознано слов: 4
+find_replace	OK	92ms	Документ.docx,Заметка.txt,Таблица.xlsx	{find=Привет, replace=Здравствуйте}	Документ.docx(4695) Заметка.txt(171) Таблица.xlsx(3663) | Документ.docx: замен — 2 Заметка.txt: замен — 1 Таблица.xlsx: замен — 0
+doc_toc	OK	86ms	Документ.docx	{}	Документ.docx(5164) | Документ.docx: в содержании 3 заголовков
+doc_format	OK	64ms	Документ.docx	{}	Документ.docx(4732)
+sheet_sort	OK	34ms	Таблица.xlsx	{column=C, desc=true}	Таблица (сортировка).xlsx(3666) | Строк: 5
+sheet_chart	OK	171ms	Таблица.xlsx	{}	Таблица — график.png(30665)
+sheet_pivot	OK	61ms	Таблица.xlsx	{by=B, value=C}	Таблица — сводная.xlsx(3634) | Групп: 3
+slides_from_doc	OK	116ms	Документ.docx	{ai=false}	Документ.pptx(13145) | Документ.docx: слайдов 6
+slides_from_table	OK	58ms	Таблица.xlsx	{}	Таблица.pptx(12700)
+slides_export	OK	312ms	Слайды.pptx	{format=PNG}	Слайды — слайд 1.png(41561) Слайды — слайд 2.png(32107)
+slides_export	OK	212ms	Слайды.pptx	{format=PDF}	Слайды.pdf(38578)
+slides_export	OK	6992ms	Слайды.pptx	{format=MP4, sec=2}	Слайды.mp4(283545)
+tts	OK	2742ms	Заметка.txt	{}	Заметка.wav(588860)
+mail_merge	OK	126ms	Шаблон.docx,Данные.csv	{}	Анна.docx(4022) Борис.docx(4026) Вера.docx(4015) Анна (2).docx(4022) Глеб.docx(4022) | Готово документов: 5
+img_convert	OK	80ms	Картинка.png	{format=WEBP}	Картинка.webp(12466)
+img_compress	OK	60ms	Фото.jpg	{}	Фото.jpg(20612) | Было 28 КБ, стало 20 КБ
+img_resize	OK	26ms	Фото.jpg	{width=400}	Фото 400×300.jpg(8621)
+img_crop	OK	29ms	Фото.jpg	{ratio=1:1}	Фото (обрезано).jpg(24189)
+img_rotate	OK	53ms	Картинка.png	{}	Картинка.png(27461)
+img_bg_remove	OK	1815ms	Картинка.png	{}	Картинка (без фона).png(22129)
+img_collage	OK	148ms	Картинка.png,Фото.jpg,Картинка 2.png	{}	Коллаж.pdf(148036)
+qr_make	OK	231ms		{text=https://example.com}	QR-код.png(7361) | Закодировано: https://example.com
+qr_make	OK	30ms		{kind=Штрихкод EAN-13, text=460000000000}	EAN-13 4600000000008.png(2315) | Закодировано: 4600000000008
+labels	OK	152ms	Данные.csv	{}	Этикетки — Данные.pdf(31904) | Этикеток: 5
+stamp_pages	OK	110ms	Файл.pdf	{}	Файл (подписан).pdf(287717)
+stamp_pages	OK	114ms	Файл.pdf	{what=Дата, pages=Все}	Файл (подписан).pdf(284910)
+sign_word	OK	35ms	Документ.docx	{}	Документ (подписан).docx(15717)
+pdf_redact	OK	920ms	Файл.pdf	{}	Файл (скрыто).pdf(625867) | Файл.pdf: закрашено мест — 3 на 1 стр.
+pdf_redact	OK	950ms	Файл.pdf	{what=Свои слова, words=Привет}	Файл (скрыто).pdf(397145) | Файл.pdf: закрашено мест — 2 на 2 стр.
+archive_make	OK	28ms	Документ.docx,Картинка.png,Заметка.txt	{}	Архив.zip(26289) | Файлов: 3, было 28 КБ, архив 26 КБ
+archive_make	OK	384ms	Документ.docx,Картинка.png	{format=7Z}	Архив.7z(25667) | Файлов: 2, было 28 КБ, архив 25 КБ
+archive_make	OK	23ms	Документ.docx,Картинка.png	{format=TAR.GZ}	Архив.tar.gz(26000) | Файлов: 2, было 28 КБ, архив 25 КБ
+files_rename	OK	4ms	Картинка.png,Фото.jpg	{pattern=Фото {n}}	Фото 1.png(24150) Фото 2.jpg(28778) | Переименовано копий: 2. Сохраните их кнопкой «Сохранить всё».
+files_dupes	OK	10ms	Заметка.txt,Копия.txt,Readme.md	{}	 | Группа 1: Заметка.txt = Копия.txt Лишние копии занимают 159 Б. Удалите их в своей галерее или проводнике — Office Studio работает с копиями и не трогает оригиналы.
+files_sort	OK	10ms	Картинка.png,Фото.jpg,Документ.docx,Заметка.txt	{}	Разложено по папкам.zip(49182) | Картинки — 2 Документы — 2
+compare_docs	OK	164ms	Документ.docx,Документ 2.docx	{}	Сравнение — Документ и Документ 2.docx(4627) Сравнение — Документ и Документ 2.pdf(278495) | Добавлено слов: 5, удалено слов: 0. Совпадение: 100%.
+compare_sheets	OK	33ms	Таблица.xlsx,Таблица 2.xlsx	{}	Сравнение — Таблица и Таблица 2.xlsx(3702) | Изменённых ячеек: 3, новых строк: 0, удалённых строк: 0. Изменения выделены жирным.
+text_stats	OK	33ms	Документ.docx	{}	 | 📊 Документ.docx Слов: 176 Знаков с пробелами: 1086 Знаков без пробелов: 908 Предложений: 14 Абзацев: 16 Страниц A4 (1800 знаков): 0.6 Чтение: ~1 мин, вслух: ~2 мин Частые слова: нужен (8), программы (8), проверяем (8), номер (8), абзац (8), проверки (8), работают (8), функции (8)
+text_similarity	OK	101ms	Документ.docx,Документ 2.docx	{}	Одинаковый текст.xlsx(3962) | Документ.docx ↔ Документ 2.docx: совпадение 100% Одинаковых предложений: 10
+data_clean	OK	6ms	Данные.csv	{}	Данные (чистая).csv(143) | Данные.csv: убрано пустых строк 0, дублей 1, поправлено пробелов 0, чисел 0
+data_merge	OK	13ms	Данные.csv,Данные 2.csv	{}	Объединённая таблица.xlsx(3765) | Строк: 7, столбцов: 4
+data_split	OK	24ms	Таблица.xlsx	{value=B}	Таблица — Минск.xlsx(3600) Таблица — Витебск.xlsx(3571) Таблица — Гомель.xlsx(3562) | Частей: 3
+data_convert	OK	11ms	Таблица.xlsx	{format=JSON}	Таблица.json(454)
+data_convert	OK	10ms	Данные.json	{format=XLSX}	Данные.xlsx(3667)
+data_convert	OK	3ms	Данные.csv	{format=XML}	Данные.xml(661)
+ebook_convert	OK	14ms	Документ.docx	{format=FB2}	Документ.fb2(2700)
+ebook_convert	OK	106ms	Книга.epub	{format=PDF}	Книга.pdf(278931)
+ebook_convert	OK	69ms	Книга.fb2	{format=EPUB}	Книга.epub(2435)
+print_nup	OK	59ms	Файл.pdf	{n=4}	Файл — 4 на листе.pdf(279419)
+print_booklet	OK	142ms	Документ.docx	{}	Документ — буклет.pdf(279761) | Печатайте с двух сторон, переворот по короткому краю, потом сложите пачку пополам.
+file_encrypt	OK	2576ms	Документ.docx	{password=секрет1, password2=секрет1}	Документ.docx.osenc(4772) | Файлы зашифрованы (AES-256). Без пароля их не открыть — запишите его.
+meta_clean	OK	131ms	Фото.jpg,Документ.docx,Файл.pdf	{}	Фото.jpg(32230) Документ.docx(4687) Файл.pdf(278955) | Фото.jpg: убраны GPS, камера, дата съёмки Документ.docx: убраны автор и правки Файл.pdf: убраны автор, программа, даты
+file_search	OK	357ms	Документ.docx,Заметка.txt,Файл.pdf,Таблица.xlsx	{query=привет}	Документ.docx(4681) Заметка.txt(159) Файл.pdf(278824) | 📄 Документ.docx — совпадений 2    …Отчёт о проверке Привет! Это тестовый документ Office Studio. Телефон +7 …    …	100 Борис	250     Раздел второй Вторая страница. Привет ещё раз. … 📄 Заметка.txt — совпадений 1    …Привет! Это заметка для проверки. Сегодня хороший день. … 📄 Файл.pdf — совпадений 
+spell_check	OK	2667ms	Заметка.txt	{online=false}	 | 📝 Заметка.txt: возможных ошибок — 1 • ашибкой → ошибкой, шибкой
+spell_check	OK	366ms	Документ.docx	{online=false, fix=true}	 | 📝 Документ.docx: ошибок не найдено
+style_check	OK	76ms	Документ.docx	{}	Документ — стиль.docx(4573) | 📝 Документ.docx: оценка 5.8 из 10, слов 178, замечаний 15 • «проверки» — повтор: «проверяем» рядом • «проверяем» — повтор: «проверки» рядом • «проверки» — повтор: «проверяем» рядом • «проверяем» — повтор: «проверки» рядом • «проверки» — повтор: «проверяем» рядом • «проверяем» — повтор: «проверки» р
+gost_check	OK	29ms	Документ.docx	{}	Документ (ГОСТ).docx(5231) | 📏 Документ.docx: замечаний 4 • Межстрочный интервал не 1.5: 10 из 10 абзацев • Абзацный отступ не 1.25 см: 10 из 10 абзацев • Выравнивание не по ширине: 10 из 10 абзацев • Нет номеров страниц (нужны внизу по центру) Исправленная копия сохранена.
+translit	OK	2ms	Заметка.txt	{}	Заметка (латиница).txt(93)
+cloud_save	TOOL_ERROR	3ms	Заметка.txt	{}	Укажите логин и пароль приложения Яндекс Диска в настройках
+web_tables	OK	1802ms		{url=https://ru.wikipedia.org/wiki/Минск}	Минск — Википедия.xlsx(12943) | Таблиц: 10
+pdf_unprotect	OK	165ms	Файл (с паролем).pdf	{password=1234}	Файл (с паролем) (без пароля).pdf(278981)
+qr_read	OK	320ms	EAN-13 4600000000008.png	{}	 | Штрихкод EAN-13: 4600000000008
+archive_extract	OK	11ms	Архив.tar.gz	{}	Документ.docx(4681) Картинка.png(24150) | Архив.tar.gz: файлов 2
+file_decrypt	OK	1763ms	Документ.docx.osenc	{password=секрет1}	Документ.docx(4681)
+ocr	OK	2915ms	Файл.pdf	{format=PDF с поиском}	Файл (с текстом).pdf(395531)
+media_convert	OK	844ms	Ролик.mp4	{format=MP4}	Ролик.mp4(459110)
+media_audio_no_sound	TOOL_ERROR	В видео нет звука
+media_compress	OK	8739ms	Ролик.mp4	{res=480p}	Ролик (сжатое).mp4(107097) | Ролик.mp4: 448 КБ → 105 КБ
+media_trim	OK	4966ms	Ролик.mp4	{from=00:01, to=00:04}	Ролик (00.01–00.04).mp4(198406)
+media_gif	OK	4298ms	Ролик.mp4	{sec=3, width=320}	Ролик.gif(85770)
+audio_transcribe	OK	3313ms	Заметка.wav	{format=TXT}	Заметка.txt(155) | Слов: 13. Знаки препинания расставлены по паузам — проверьте текст.
+media_subtitles	OK	1559ms	Заметка.wav	{}	Заметка.srt(253)
+media_convert	OK	1620ms	Заметка.wav	{format=M4A}	Заметка.m4a(103546)
+media_trim	OK	434ms	Заметка.wav	{from=00:00, to=00:02}	Заметка (00.00–00.02).m4a(35917)
+file_shred	OK	136ms	Удалить.txt	{}	 | Стёрто файлов: 124 (11.4 МБ). История очищена. Ваши оригиналы в галерее и «Загрузках» не тронуты.
