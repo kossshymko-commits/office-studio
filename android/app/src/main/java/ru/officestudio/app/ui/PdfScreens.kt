@@ -342,7 +342,7 @@ fun ReaderScreen(file: File) {
                     Text((if (p.style == PStyle.BULLET) "•  " else "") + p.text, color = ink, fontFamily = FontFamily.Serif,
                         fontSize = (if (head) font * 1.3f else font).sp, lineHeight = (font * 1.55f).sp,
                         fontWeight = if (head) androidx.compose.ui.text.font.FontWeight.Bold else null,
-                        textAlign = if (p.style == PStyle.TITLE) TextAlign.Center else TextAlign.Justify,
+                        textAlign = when (p.style) { PStyle.TITLE -> TextAlign.Center; PStyle.NORMAL, PStyle.QUOTE -> if (font >= 20) TextAlign.Start else TextAlign.Justify; else -> TextAlign.Start },
                         modifier = Modifier.fillMaxWidth().padding(top = if (head) 22.dp else 0.dp, bottom = 10.dp).clickable { if (speaking) speakFrom(i) })
                 }
             }

@@ -227,7 +227,7 @@ fun SignPadScreen() {
                     }
                     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton({ strokes.clear() }, shape = RoundedCornerShape(14.dp)) { Text("Очистить") }
-                        GradientButton("Сохранить подпись", enabled = strokes.isNotEmpty()) {
+                        GradientButton("Сохранить", enabled = strokes.isNotEmpty()) {
                             val w = padW.coerceAtLeast(10); val h = padH.coerceAtLeast(10)
                             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                             val cv = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.rgb(30, 58, 138); strokeWidth = 5 * c.resources.displayMetrics.density; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }

@@ -71,9 +71,9 @@ fun SettingsScreen() {
             item { SectionTitle("Оформление") }
             item {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((k, v) in listOf("system" to "Как в телефоне", "light" to "Светлая", "dark" to "Тёмная"))
-                            FilterChip(theme == k, { theme = k; Prefs.theme = k; ThemeState.mode.value = k }, { Text(v) }, shape = RoundedCornerShape(12.dp))
+                            FilterChip(theme == k, { theme = k; Prefs.theme = k; ThemeState.mode.value = k }, { Text(v, maxLines = 1) }, shape = RoundedCornerShape(12.dp))
                     }
                 }
             }

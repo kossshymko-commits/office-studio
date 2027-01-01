@@ -78,8 +78,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Без сжатия кода: библиотеки PDF, OCR, речи и архивов работают через отражение, а размер APK почти не меняется
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val rel = signingConfigs.getByName("release")
             // Без постоянного ключа подписываем временным (для проверки); ключ для RuStore добавляется позже
