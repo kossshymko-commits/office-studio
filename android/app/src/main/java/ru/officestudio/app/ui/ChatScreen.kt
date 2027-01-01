@@ -67,6 +67,12 @@ private class Msg(val role: String, text: String) { val text = mutableStateOf(te
 private val chat = mutableStateListOf<Msg>()
 private val chatFiles = mutableStateListOf<File>()
 
+/** Для снимков экрана магазина: показать готовый диалог. */
+internal fun showChatExample(turns: List<Pair<String, String>>, files: List<File> = emptyList()) {
+    chat.clear(); chatFiles.clear(); chatFiles.addAll(files)
+    turns.forEach { (r, t) -> chat += Msg(r, t) }
+}
+
 @Composable
 fun ChatScreen(files: List<File>) {
     val c = LocalContext.current
