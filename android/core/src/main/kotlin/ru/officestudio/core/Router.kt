@@ -147,6 +147,8 @@ class Router(private val tools: List<ToolInfo>, private val groups: Map<String, 
         val out = LinkedHashMap<String, String>()
         Regex("парол[ьемя]*\\s*[:\\-—]?\\s*[«\"']?([^\\s«»\"',;]+)", RegexOption.IGNORE_CASE).find(text)?.let { m ->
             val pw = m.groupValues[1]
+            // «пароль на файл», «паролем для…» — это не пароль, а часть фразы
+            if (pw.lowercase() in setOf("на", "для", "к", "в", "от", "файл", "документ", "пдф", "pdf", "архив", "и", "чтобы", "поставь", "поставить")) return@let
             when {
                 "new_password" in keys -> out["new_password"] = pw
                 "password2" in keys -> { out["password"] = pw; out["password2"] = pw }

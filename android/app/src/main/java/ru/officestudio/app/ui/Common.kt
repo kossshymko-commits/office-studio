@@ -158,7 +158,7 @@ fun FileThumb(f: File, size: Dp = 48.dp, radius: Dp = 12.dp) {
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         val b = img
-        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (b != null) Image(b, null, Modifier.fillMaxSize().then(if (f.extension.equals("pdf", true)) Modifier.background(Color.White).padding(3.dp) else Modifier), contentScale = if (f.extension.equals("pdf", true)) ContentScale.Fit else ContentScale.Crop)
         else Text(Files.icon(f.extension), fontSize = (size.value * 0.45f).sp)
     }
 }

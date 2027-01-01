@@ -165,7 +165,7 @@ fun SheetEditor(file: File?) {
                     Text(Xlsx.ref(r0, c0), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
                 OutlinedTextField(edit, { edit = it }, Modifier.weight(1f).padding(start = 8.dp), singleLine = true, shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text("Значение или формула: =СУММ(A1:A5)") }, leadingIcon = { Icon(Icons.Default.Functions, null) })
+                    placeholder = { Text("Текст или =СУММ(A1:A5)", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Default.Functions, null) })
                 IconButton({ commit(); select(r0 + 1, c0) }) { Icon(Icons.Default.Check, "Ввод", tint = MaterialTheme.colorScheme.primary) }
             }
             // листы

@@ -129,7 +129,7 @@ fun HomeScreen() {
                         Text("OS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp)
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Office Studio", style = MaterialTheme.typography.titleLarge)
+                        Text("Office Studio", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Ai.status(c), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton({ Nav.go(Screen.AllTools) }) { Icon(Icons.Default.Search, "Найти функцию") }

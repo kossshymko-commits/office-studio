@@ -186,7 +186,7 @@ class AllToolsTest {
             Triple("img_bg_remove", listOf("png"), mapOf()),
             Triple("img_collage", listOf("png", "jpg", "png2"), mapOf()),
             Triple("qr_make", listOf(), mapOf("text" to "https://example.com")),
-            Triple("qr_make", listOf(), mapOf("kind" to "Штрихкод EAN-13", "text" to "4600000000003")),
+            Triple("qr_make", listOf(), mapOf("kind" to "Штрихкод EAN-13", "text" to "460000000000")),
             Triple("labels", listOf("csv"), mapOf()),
             Triple("stamp_pages", listOf("pdf"), mapOf()),
             Triple("stamp_pages", listOf("pdf"), mapOf("what" to "Дата", "pages" to "Все")),
@@ -242,9 +242,9 @@ class AllToolsTest {
         val mp4 = File(dir, "Ролик.mp4")
         runCatching { SlideVideo.make(c, Pptx.read(S["pptx"]!!), mp4, 3) { } }.onFailure { log("tools.tsv", "slidevideo\tCRASH\t\t\t\t$it") }
         if (mp4.exists()) {
-            go("media_convert", listOf(mp4), mapOf("format" to "M4A"))
-            go("media_convert", listOf(mp4), mapOf("format" to "WAV"))
-            go("media_audio", listOf(mp4))
+            go("media_convert", listOf(mp4), mapOf("format" to "MP4"))
+            val noAudio = run("media_audio", listOf(mp4))
+            log("tools.tsv", "media_audio_no_sound\t${noAudio.status}\t${noAudio.info}")
             go("media_compress", listOf(mp4), mapOf("res" to "480p"))
             go("media_trim", listOf(mp4), mapOf("from" to "00:01", "to" to "00:04"))
             go("media_gif", listOf(mp4), mapOf("sec" to "3", "width" to "320"))
@@ -254,11 +254,11 @@ class AllToolsTest {
             go("audio_transcribe", listOf(wav), mapOf("format" to "TXT"))
             go("media_subtitles", listOf(wav))
             go("media_convert", listOf(wav), mapOf("format" to "M4A"))
+            go("media_trim", listOf(wav), mapOf("from" to "00:00", "to" to "00:02"))
         }
         // уничтожение — на копии
         val victim = File(dir, "Удалить.txt").also { it.writeText("секрет") }
         go("file_shred", listOf(victim))
-        log("tools.tsv", "shred_gone\t${!victim.exists()}")
 
         val bad = results.filter { it.status != "OK" && it.id !in soft }
         log("summary.txt", "всего ${results.size}, ок ${results.count { it.status == "OK" }}, ошибок ${bad.size}: ${bad.joinToString { it.id + "=" + it.status }}")

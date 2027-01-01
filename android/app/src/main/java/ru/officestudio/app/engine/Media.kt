@@ -48,6 +48,12 @@ object Media {
         ex.release(); v
     }.getOrDefault(false)
 
+    fun hasAudio(f: File): Boolean = runCatching {
+        val ex = MediaExtractor(); ex.setDataSource(f.path)
+        val a = (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        ex.release(); a
+    }.getOrDefault(true)
+
     /** «мм:сс», «чч:мм:сс» или секунды → мс */
     fun parseTime(s: String): Long? {
         val p = s.trim().replace(',', '.').split(':').map { it.trim() }

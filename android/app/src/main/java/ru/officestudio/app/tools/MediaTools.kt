@@ -100,7 +100,11 @@ object MediaTools {
                 kind.contains("128") -> Triple(s("text").trim().ifBlank { fail("Впишите текст или цифры") }, BarcodeFormat.CODE_128, "Штрихкод")
                 kind.contains("EAN") -> {
                     val d = s("text").filter { it.isDigit() }
-                    val code = when (d.length) { 12 -> d + Qr.ean13Check(d); 13 -> d; else -> fail("Для EAN-13 нужно 12 или 13 цифр") }
+                    val code = when (d.length) {
+                        12 -> d + Qr.ean13Check(d)
+                        13 -> { val ok = d.take(12) + Qr.ean13Check(d.take(12)); if (ok != d) fail("Последняя цифра EAN-13 неверная. Правильный код: $ok (или впишите первые 12 цифр)"); d }
+                        else -> fail("Для EAN-13 нужно 12 или 13 цифр")
+                    }
                     Triple(code, BarcodeFormat.EAN_13, "EAN-13 $code")
                 }
                 else -> Triple(s("text").trim().ifBlank { fail("Впишите ссылку или текст") }, BarcodeFormat.QR_CODE, "QR-код")
@@ -129,13 +133,14 @@ object MediaTools {
             each { f, _ ->
                 when (to) {
                     "wav" -> Media.toWav(f, add(outFile(f.nameWithoutExtension, "wav"))) { progress(it) }
-                    "m4a" -> Media.transform(app, f, add(outFile(f.nameWithoutExtension, "m4a")), audioOnly = true) { progress(it) }
+                    "m4a" -> { if (!Media.hasAudio(f)) fail("В файле нет звука"); Media.transform(app, f, add(outFile(f.nameWithoutExtension, "m4a")), audioOnly = true) { progress(it) } }
                     else -> { if (!Media.hasVideo(f)) fail("В файле нет видео — выберите M4A или WAV"); Media.transform(app, f, add(outFile(f.nameWithoutExtension, "mp4"))) { progress(it) } }
                 }
             }
         }
         Tools.reg("media_audio") {
             each { f, _ ->
+                if (!Media.hasAudio(f)) fail("В видео нет звука")
                 if (s("format") == "WAV") Media.toWav(f, add(outFile(f.nameWithoutExtension, "wav"))) { progress(it) }
                 else Media.transform(app, f, add(outFile(f.nameWithoutExtension, "m4a")), audioOnly = true) { progress(it) }
             }

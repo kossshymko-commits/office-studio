@@ -208,7 +208,7 @@ ____________________ / {{ФИО}} /
     )
     val PROFILE_FIELDS = listOf("ФИО", "Должность", "Телефон", "Email", "Город", "Адрес", "Компания", "УНП/ИНН", "Банк", "Расчётный счёт", "Руководитель", "Сайт")
 
-    private val FIELD = Regex("\\{\\{([^{}]{1,60})}}")
+    private val FIELD = Regex("\\{\\{([^\\{\\}]{1,60})\\}\\}")
 
     fun fields(text: String): List<String> = FIELD.findAll(text).map { it.groupValues[1].trim() }.distinct().toList()
 

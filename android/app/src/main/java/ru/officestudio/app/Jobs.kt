@@ -39,7 +39,8 @@ class RunCtx(
     fun progress(v: Float, text: String = "") = onProgress(v.coerceIn(0f, 1f), text)
 
     fun outFile(base: String, ext: String): File = Files.unique(out, base, ext.lowercase())
-    fun add(f: File): File { if (f.exists() && f !in results) results += f; return f }
+    /** Файл результата (можно вызвать до записи: в итог попадут только существующие файлы). */
+    fun add(f: File): File { if (f !in results) results += f; return f }
     fun note(line: String) { notes.append(line).append('\n') }
 
     fun need(min: Int = 1): List<File> {

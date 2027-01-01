@@ -116,3 +116,12 @@ class CatalogTest {
         for (t in Catalog.tools) org.junit.Assert.assertNotNull(t.id, Catalog.groupMap[t.group])
     }
 }
+
+class RouterParamsTest {
+    @Test fun password() {
+        val t = Catalog.toolMap["pdf_protect"]!!
+        assertEquals(null, Catalog.router.guessParams(t, "поставь пароль на файл")["password"])
+        assertEquals("qwe123", Catalog.router.guessParams(t, "поставь пароль qwe123")["password"])
+        assertTrue(Templates.fields("Уважаемый {{Имя}}! {{Сумма}}") == listOf("Имя", "Сумма"))
+    }
+}
