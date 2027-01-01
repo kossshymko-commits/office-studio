@@ -23,8 +23,8 @@ android {
         versionName = System.getenv("APP_VERSION_NAME") ?: "1.0.0"
         vectorDrawables { useSupportLibrary = true }
         // Блоки РСЯ: реальные ID задаются переменными окружения при сборке, иначе — демо-блоки Яндекса
-        buildConfigField("String", "AD_INTERSTITIAL", "\"" + (System.getenv("YANDEX_INTERSTITIAL_ID") ?: "demo-interstitial-yandex") + "\"")
-        buildConfigField("String", "AD_BANNER", "\"" + (System.getenv("YANDEX_BANNER_ID") ?: "demo-banner-yandex") + "\"")
+        buildConfigField("String", "AD_INTERSTITIAL", "\"" + (System.getenv("YANDEX_INTERSTITIAL_ID")?.takeIf { it.isNotBlank() } ?: "demo-interstitial-yandex") + "\"")
+        buildConfigField("String", "AD_BANNER", "\"" + (System.getenv("YANDEX_BANNER_ID")?.takeIf { it.isNotBlank() } ?: "demo-banner-yandex") + "\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             if (withX86) abiFilters += "x86_64"

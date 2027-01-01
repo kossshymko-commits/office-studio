@@ -150,7 +150,8 @@ jobs:
           ls -la "$APK"
           SIZE=$(stat -c %s "$APK"); echo "size=$SIZE"
           test "$SIZE" -lt 4294967296
-          unzip -lv "$APK" | grep -E "libqwen|libosllm|Stored" | head
+          unzip -lv "$APK" | grep -E "libqwen|libosllm" | head
+          unzip -p "$APK" classes*.dex | strings | grep -E "^demo-(banner|interstitial)-yandex$|^R-M-" | sort -u || true
           $ANDROID_HOME/build-tools/*/zipalign -c -P 16 -v 4 "$APK" | tail -3 || true
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -5 || true
           mkdir -p /tmp/out && mv "$APK" /tmp/out/OfficeStudio-${APP_VERSION_NAME}.apk
