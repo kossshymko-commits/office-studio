@@ -1,0 +1,100 @@
+name: Android
+
+on:
+  push:
+    branches: [ android ]
+    paths: [ 'android/**', '.github/workflows/android.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_VERSION_NAME: '1.0.0'
+  APP_VERSION_CODE: '1'
+
+jobs:
+  compile:
+    # Быстрая проверка: тесты ядра и сборка без моделей
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Инструменты Android (NDK, CMake)
+        run: yes | sdkmanager "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null
+      - name: Подготовка (без моделей)
+        env: { MODELS: none }
+        run: ./ci/prepare.sh
+      - name: Тесты ядра
+        run: ./gradlew --no-daemon :core:test
+      - name: Сборка (проверка кода)
+        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+      - name: Размер
+        run: ls -la app/build/outputs/apk/debug/
+
+  release:
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults: { run: { working-directory: android } }
+    steps:
+      - name: Освободить место
+        working-directory: /
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/.ghcup || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: yes | sdkmanager "cmake;3.22.1" "ndk;27.0.12077973" > /dev/null
+      - name: Кэш моделей
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/os-models
+          key: models-qwen35-4b-2b-v1
+      - name: Модели и данные
+        env: { MODELS: arm }
+        run: ./ci/prepare.sh
+      - name: Ключ подписи
+        env:
+          KS: ${{ secrets.OS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > /tmp/os.jks; echo "OS_KEYSTORE_PATH=/tmp/os.jks" >> $GITHUB_ENV; fi
+      - name: Сборка APK
+        env:
+          OS_KEYSTORE_PASSWORD: ${{ secrets.OS_KEYSTORE_PASSWORD }}
+          OS_KEY_ALIAS: ${{ secrets.OS_KEY_ALIAS }}
+          OS_KEY_PASSWORD: ${{ secrets.OS_KEYSTORE_PASSWORD }}
+          YANDEX_BANNER_ID: ${{ secrets.YANDEX_BANNER_ID }}
+          YANDEX_INTERSTITIAL_ID: ${{ secrets.YANDEX_INTERSTITIAL_ID }}
+        run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
+      - name: Проверка APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          ls -la "$APK"
+          SIZE=$(stat -c %s "$APK"); echo "size=$SIZE"
+          test "$SIZE" -lt 4294967296
+          unzip -lv "$APK" | grep -E "libqwen|libosllm|Stored" | head
+          $ANDROID_HOME/build-tools/*/zipalign -c -P 16 -v 4 "$APK" | tail -3 || true
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -5 || true
+          mkdir -p /tmp/out && mv "$APK" /tmp/out/OfficeStudio-${APP_VERSION_NAME}.apk
+          df -h /
+      - name: Выложить APK для скачивания
+        # GitHub не берёт в релиз файлы больше 2 ГБ, поэтому APK идёт отдельной загрузкой сборки
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfficeStudio-${{ env.APP_VERSION_NAME }}-apk
+          path: /tmp/out/*.apk
+          compression-level: 0
+          retention-days: 90

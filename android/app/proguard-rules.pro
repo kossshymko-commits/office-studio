@@ -1,0 +1,37 @@
+-keepattributes *Annotation*, InnerClasses, Signature
+-keep class ru.officestudio.app.ai.LlamaNative { *; }
+-keep class ru.officestudio.app.ai.TokenSink { *; }
+-keep class * implements ru.officestudio.app.ai.TokenSink { *; }
+-keep,includedescriptorclasses class ru.officestudio.app.**$$serializer { *; }
+-keepclassmembers class ru.officestudio.app.** { *** Companion; }
+-keepclasseswithmembers class ru.officestudio.app.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class org.vosk.** { *; }
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }
+-keep class com.tom_roush.** { *; }
+-keep class org.apache.commons.compress.** { *; }
+-keep class org.tukaani.xz.** { *; }
+-keep class com.github.junrar.** { *; }
+-keep class net.lingala.zip4j.** { *; }
+-keep class org.xmlpull.** { *; }
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.**
+-dontwarn java.awt.**
+-dontwarn javax.**
+-dontwarn org.osgi.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.brotli.**
+-dontwarn org.objectweb.asm.**
+-dontwarn com.gemalto.jp2.**
+-dontwarn org.slf4j.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn org.jspecify.**
+-dontwarn kotlinx.serialization.**
+-dontwarn org.jsoup.**
+-dontwarn com.tom_roush.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn net.sf.kxml.**

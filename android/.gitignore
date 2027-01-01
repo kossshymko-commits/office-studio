@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+*.keystore
+*.jks
+app/src/main/cpp/llama.cpp/
+app/src/main/assets/model/
+app/src/main/assets/tessdata/
+app/src/main/assets/vosk-ru/
