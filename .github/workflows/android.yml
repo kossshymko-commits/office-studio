@@ -206,15 +206,28 @@ jobs:
         env: { MODELS: arm }
         run: ./ci/prepare.sh
       - name: Ключ подписи
+        # Постоянный ключ выводится из секретной фразы OS_SIGNING_SEED (сам ключ нигде не хранится).
+        # Запасной путь: готовое хранилище в секретах OS_KEYSTORE_B64 / OS_KEYSTORE_PASSWORD / OS_KEY_ALIAS.
         env:
+          OS_SIGNING_SEED: ${{ secrets.OS_SIGNING_SEED }}
           KS: ${{ secrets.OS_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.OS_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.OS_KEY_ALIAS }}
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > /tmp/os.jks; echo "OS_KEYSTORE_PATH=/tmp/os.jks" >> $GITHUB_ENV; fi
+          if [ -n "$OS_SIGNING_SEED" ]; then
+            pip install -q cryptography
+            python3 -I ci/sign_key.py /tmp/os.jks
+            echo "SIGNED_WITH=постоянный ключ из фразы" >> $GITHUB_ENV
+          elif [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > /tmp/os.jks
+            { echo "OS_KEYSTORE_PATH=/tmp/os.jks"; echo "OS_KEYSTORE_PASSWORD=$KS_PW"; echo "OS_KEY_PASSWORD=$KS_PW"; echo "OS_KEY_ALIAS=$KS_ALIAS"; } >> $GITHUB_ENV
+            echo "SIGNED_WITH=постоянный ключ из хранилища" >> $GITHUB_ENV
+          else
+            echo "::warning::Постоянного ключа нет — APK подписан временным ключом"
+            echo "SIGNED_WITH=временный ключ" >> $GITHUB_ENV
+          fi
       - name: Сборка APK
         env:
-          OS_KEYSTORE_PASSWORD: ${{ secrets.OS_KEYSTORE_PASSWORD }}
-          OS_KEY_ALIAS: ${{ secrets.OS_KEY_ALIAS }}
-          OS_KEY_PASSWORD: ${{ secrets.OS_KEYSTORE_PASSWORD }}
           YANDEX_BANNER_ID: ${{ secrets.YANDEX_BANNER_ID }}
           YANDEX_INTERSTITIAL_ID: ${{ secrets.YANDEX_INTERSTITIAL_ID }}
         run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
@@ -227,7 +240,8 @@ jobs:
           unzip -lv "$APK" | grep -E "libqwen|libosllm" | head
           unzip -p "$APK" classes*.dex | strings | grep -E "^demo-(banner|interstitial)-yandex$|^R-M-" | sort -u || true
           $ANDROID_HOME/build-tools/*/zipalign -c -P 16 -v 4 "$APK" | tail -3 || true
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | head -5 || true
+          echo "Подпись: $SIGNED_WITH"
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify -v --print-certs "$APK" | grep -E "Verified using|Signer #1 certificate (DN|SHA-256)" || true
           mkdir -p /tmp/out && mv "$APK" /tmp/out/OfficeStudio-${APP_VERSION_NAME}.apk
           df -h /
       - name: Выложить APK для скачивания

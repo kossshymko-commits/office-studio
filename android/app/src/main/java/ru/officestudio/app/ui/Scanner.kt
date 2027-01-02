@@ -113,7 +113,7 @@ import kotlin.math.min
 private val FILTERS = listOf("Документ", "Ч/б", "Цвет+", "Оригинал")
 
 @Composable
-private fun CameraPermission(content: @Composable () -> Unit) {
+private fun CameraPermission(altTool: String, altLabel: String, content: @Composable () -> Unit) {
     val c = LocalContext.current
     var granted by remember { mutableStateOf(c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val req = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -122,6 +122,8 @@ private fun CameraPermission(content: @Composable () -> Unit) {
         TopBar("Камера")
         Empty("📷", "Нужен доступ к камере", "Разрешите камеру, чтобы сканировать документы и QR-коды.")
         Button({ req.launch(Manifest.permission.CAMERA) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Разрешить") }
+        // без камеры — то же самое по готовым фото
+        androidx.compose.material3.TextButton({ Nav.replace(Screen.Tool(altTool)) }, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)) { Text(altLabel) }
     }
 }
 
@@ -156,7 +158,7 @@ fun ScannerScreen() {
         }
     }
 
-    CameraPermission {
+    CameraPermission("images_to_pdf", "Без камеры: выбрать фото из галереи") {
         val r = raw
         when {
             r != null -> CropView(r, onCancel = { raw = null }) { out -> pages += out; raw = null }
@@ -325,7 +327,7 @@ fun QrScanScreen() {
     var result by remember { mutableStateOf<com.google.zxing.Result?>(null) }
     val exec = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) { onDispose { exec.shutdown() } }
-    CameraPermission {
+    CameraPermission("qr_read", "Без камеры: прочитать QR с картинки") {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(factory = { ctx ->
                 val pv = PreviewView(ctx)

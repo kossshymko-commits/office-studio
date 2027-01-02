@@ -1,5 +1,7 @@
 package ru.officestudio.app.ui
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -157,6 +159,20 @@ fun SettingsScreen() {
                     Text("Документы, таблицы, PDF, сканер, распознавание и ИИ — на телефоне, без интернета. Файлы никуда не отправляются, пока вы сами не нажмёте «Отправить» или не включите облачный ИИ.\n\n" +
                         "Внутри: модели Qwen 3.5 (Apache 2.0), llama.cpp (MIT), Tesseract (Apache 2.0), Vosk (Apache 2.0), PdfBox (Apache 2.0), ZXing (Apache 2.0), Hunspell-словари (LGPL/MPL), шрифт DejaVu.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    Text("В приложении показывается реклама Рекламной сети Яндекса. Она помечена как реклама и не получает ваши файлы.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                    var policy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    OutlinedButton(onClick = {
+                        policy = runCatching { ctx.assets.open("privacy.md").bufferedReader().readText() }.getOrDefault("")
+                            .lines().joinToString("\n") { it.removePrefix("## ").removePrefix("# ").replace("**", "") }.trim()
+                    }, shape = RoundedCornerShape(14.dp), modifier = Modifier.padding(top = 8.dp)) { Text("Политика конфиденциальности") }
+                    policy?.let { txt ->
+                        androidx.compose.material3.AlertDialog(onDismissRequest = { policy = null },
+                            confirmButton = { androidx.compose.material3.TextButton({ policy = null }) { Text("Закрыть") } },
+                            title = { Text("Политика конфиденциальности") },
+                            text = { androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp)) { item { Text(txt, style = MaterialTheme.typography.bodySmall) } } })
+                    }
                 }
             }
         }
